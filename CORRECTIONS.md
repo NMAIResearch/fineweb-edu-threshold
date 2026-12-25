@@ -8,12 +8,12 @@ The stored `bert_tokens` lengths include CLS and SEP. Comparing those lengths di
 
 The manuscript distinguishes provider-reported metrics from reproduced calculations. The published training script reports multiclass macro-F1 and does not reproduce the model card's binary headline. Historical content-classifier AUCs remain attributed to stored outputs; they are not evidence of equivalence or educational quality. The earlier capped-pool boundary-tokenisation statement remains unverified. No downstream model was evaluated.
 
-`verify_frozen.py` checks its named score and corrected token-summary quantities. It does not verify raw-shard sampling, the fixed-score extension, historical AUCs or every upstream claim. `test_explorer.py` checks embedded numerical parity and rejects the historical series as an active chart. These checks do not constitute independent acceptance.
+`verify_frozen.py` checks its named score and corrected token-summary quantities. It does not verify raw-shard sampling, the fixed-score extension, historical AUCs or every upstream claim. `test_explorer.py` checks embedded numerical parity and rejects the historical series as an active chart. These checks are the project's own, not an independent review.
 
-OpenAI GPT-6 assisted this correction. OpenAI competes with model providers discussed in the research. The original analysis received assistance from Claude, made by Anthropic. Independent review and release approval remain separate from these local checks.
+OpenAI GPT-6 assisted this correction. OpenAI competes with model providers discussed in the research. The original analysis received assistance from Claude, made by Anthropic.
 
 ## Adjacent-score control
 
 Found 3 November 2026. The fixed-score control in `redteam_checks.py` added 0.015625 at every point. At 1.75 that skips 1.7578125, which `score_grid.csv` shows is an occupied score, so that pair spans two bfloat16 steps, not one; the other five are adjacent. `fineweb_edu_threshold.pdf` labels all six "one bfloat16 step apart" and remains the historical release. The script now selects the next bfloat16 value and `article_draft_v2.md`, the unreleased candidate, labels the first pair as two steps. The corrected control has not been rerun, so the table keeps the historical AUCs.
 
-Found by GPT-6.1 Sol (OpenAI) in a review of this repository and checked against `score_grid.csv` by Claude Opus 5.5 (Anthropic). OpenAI and Anthropic compete with model providers discussed in the research.
+AI disclosure: models of OpenAI (GPT-6.1 Sol) and Anthropic (Claude Opus 5.5) helped with this correction. Both companies compete with model providers discussed in the research.
