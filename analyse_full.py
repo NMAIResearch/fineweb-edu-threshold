@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """Score, rounding and tokenisation summaries over the selected shard sample.
 
-Supersedes analyse_pilot.py (5 fixed shards) and tokenizer_check.py (50k from those
-same 5 shards). Same measurements, correct sample, one pass.
-
   M1  rounding      the admission boundary is int_score>=3, i.e. raw score STRICTLY > 2.5
   M2  truncation    measured in the classifier's own tokenizer against a 510-token
                     content budget (512 minus [CLS] and [SEP])
@@ -11,12 +8,17 @@ same 5 shards). Same measurements, correct sample, one pass.
 
 Scores/counts are read for EVERY row (small numeric columns, cheap). Text is read only
 for a two-stage sample: random row groups per file, then random rows within them. That
-keeps the tokenisation honest without reading 265 GB of text off disk.
+keeps the tokenisation honest without reading the text of every shard.
 
-Run:  .venv/bin/python analyse_full.py [data_root]
+The results go into the folder rerun/, never over the published files beside this script.
+FW_INCLUDE_ALL=1 (all 110 crawls) writes into rerun_all110/. An incomplete download stops
+the run; FW_PARTIAL=1 goes on without the missing shards and writes into rerun_partial/.
+
+Run:  python analyse_full.py [data_root]
       default data_root = ~/fw-score2-random/data
 """
-import glob, json, os, sys, time
+# Written with assistance from Claude, a model of Anthropic, and GPT-6, a model of OpenAI.
+import glob, json, os, shutil, sys, time
 from token_lengths import content_lengths
 import numpy as np
 import pandas as pd
@@ -30,6 +32,7 @@ GROUPS_PER_FILE = 100     # random row groups per shard (cluster stage)
 ROWS_PER_GROUP = 20       # random rows within each group -> ~2000 docs per dump
 MAXLEN, CONTENT = 512, 510
 NUM = ["score", "int_score", "token_count"]
+OUT = "rerun_all110" if os.environ.get("FW_INCLUDE_ALL") else "rerun"
 
 files = sorted(glob.glob(os.path.join(ROOT, "*", "*.parquet")))
 manifest = json.load(open("random_shard_manifest.json"))
@@ -37,8 +40,11 @@ print(f"data root: {ROOT}")
 print(f"shards found: {len(files)} of {len(manifest)} in the manifest")
 if len(files) != len(manifest):
     missing = sorted(set(manifest) - {f.split("/")[-2] for f in files})
-    print(f"⚠️  INCOMPLETE: {len(missing)} dumps missing, e.g. {missing[:5]}")
-    print("   Re-run download_random.py. Results below are PARTIAL.\n")
+    print(f"INCOMPLETE: {len(missing)} dumps missing, e.g. {missing[:5]}")
+    if not os.environ.get("FW_PARTIAL"):
+        sys.exit("Stopped. Re-run download_random.py, or set FW_PARTIAL=1 for a partial result.")
+    OUT = "rerun_partial"
+    print("   Results below are PARTIAL.\n")
 assert files, "no parquet files found"
 
 # The 2024 and 2025 dumps partition documents across shards BY SCORE, so one shard
@@ -55,6 +61,8 @@ tok = Tokenizer.from_file(hf_hub_download("HuggingFaceFW/fineweb-edu-classifier"
 tok.no_truncation(); tok.no_padding()
 assert tok.encode("x").ids[0] == 101
 
+os.makedirs(OUT, exist_ok=True)
+shutil.copy("random_shard_manifest.json", OUT)     # so that verify_frozen.py can read this folder
 rng = np.random.default_rng(SEED)
 num_frames, samp_rows = [], []
 t0 = time.time()
@@ -91,7 +99,7 @@ for j, f in enumerate(files, 1):
 
 df = pd.concat(num_frames, ignore_index=True); del num_frames
 sm = pd.DataFrame(samp_rows, columns=["dump", "gpt2_tokens", "score", "int_score", "bert_tokens"])
-df.to_parquet("full_scores.parquet"); sm.to_parquet("full_tokenised_sample.parquet")
+df.to_parquet(f"{OUT}/full_scores.parquet"); sm.to_parquet(f"{OUT}/full_tokenised_sample.parquet")
 sm["content_tokens"] = content_lengths(sm.bert_tokens)
 
 n, tt = len(df), df.token_count.sum()
@@ -160,7 +168,7 @@ b = sm.assign(tr=sm.content_tokens > CONTENT).groupby("dump").agg(
     n_tok=("tr", "size"), trunc_pct=("tr", lambda x: x.mean()*100))
 out = a.join(b)
 print(out.to_string(float_format=lambda x: f"{x:.1f}"))
-out.to_csv("by_dump.csv")
+out.to_csv(f"{OUT}/by_dump.csv")
 
 yr = out.index.str.extract(r"CC-MAIN-(\d{4})")[0].astype(int).values
 for col in ("rounded_in_pct", "trunc_pct"):
@@ -169,5 +177,5 @@ for col in ("rounded_in_pct", "trunc_pct"):
     print(f"\n{col}: {v[ok][0]:.1f}% ({yr[ok][0]}) -> {v[ok][-1]:.1f}% ({yr[ok][-1]}), "
           f"Pearson r with year = {np.corrcoef(yr[ok], v[ok])[0,1]:+.3f}")
 
-print("\nwrote full_scores.parquet, full_tokenised_sample.parquet, by_dump.csv")
+print(f"\nwrote full_scores.parquet, full_tokenised_sample.parquet, by_dump.csv into {OUT}/")
 print(f"total {(time.time()-t0)/60:.1f} min")

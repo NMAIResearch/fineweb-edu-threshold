@@ -1,0 +1,5 @@
+comparison,pages_per_group,auc,sd_across_folds
+boundary,2890,0.495276,0.01525
+null_shuffled,2890,0.486046,0.011662
+band,6792,0.749784,0.010661
+control,8436,0.995025,0.000893

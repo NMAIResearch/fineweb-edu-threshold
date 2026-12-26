@@ -3,956 +3,167 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FineWeb-Edu Threshold Explorer (interactive)</title>
-<meta name="description" content="Move the raw admission cut across the classifier's own bfloat16 score grid and watch what enters FineWeb-Edu. Interactive front-end over the frozen 84-million-document audit dataset.">
-<script>
-(function(){
-  try {
-    var t = localStorage.getItem('nmai-theme');
-    if (t) { document.documentElement.setAttribute('data-theme', t); }
-  } catch(e){}
-})();
-</script>
+<title>FineWeb-Edu Threshold Explorer</title>
+<link rel="icon" href="data:,">
 <style>
-  :root {
-    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  }
-  html[data-theme="light"] {
-    --fill: #1a365d;
-    --fill-fg: #f8fafc;
-    --navy: #1a365d;
-    --slate: #4a5568;
-    --body: #2d3748;
-    --alt: #f7fafc;
-    --line: #e2e8f0;
-    --accent: #2b6cb0;
-    --good: #15803d;
-    --goodbg: #f0fdf4;
-    --warn: #b45309;
-    --warnbg: #fffbeb;
-    --bad: #b91c1c;
-    --badbg: #fef2f2;
-    --bg: #fff;
-    --bg-card: #fff;
-    --cut: #cbd5e0;
-    --band: #7f9cc0;
-    --keep: #1a365d;
-    --tie: #b91c1c;
-    --shadow: 0 1px 2px rgba(26,54,93,.06);
-  }
-  html[data-theme="dark"] {
-    --fill: #1e293b;
-    --fill-fg: #f1f5f9;
-    --navy: #e2e8f0;
-    --slate: #a0aec0;
-    --body: #e8edf4;
-    --alt: #161d2b;
-    --line: #2a3444;
-    --accent: #63b3ed;
-    --good: #34d399;
-    --goodbg: rgba(52,211,153,0.15);
-    --warn: #f59e0b;
-    --warnbg: rgba(245,158,11,0.15);
-    --bad: #f87171;
-    --badbg: rgba(248,113,113,0.15);
-    --bg: #0f141d;
-    --bg-card: #161d2b;
-    --cut: #334155;
-    --band: #38bdf8;
-    --keep: #60a5fa;
-    --tie: #f87171;
-    --shadow: 0 1px 3px rgba(0,0,0,0.5);
-  }
-  *{box-sizing:border-box}
-  body{font-family:Arial,Helvetica,sans-serif;color:var(--body);margin:0;
-    background:var(--bg);line-height:1.45;-webkit-font-smoothing:antialiased;transition:background .15s, color .15s}
-  .wrap{max-width:1080px;margin:0 auto;padding:28px 22px 60px}
-  .header-bar{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px}
-  .theme-toggle-btn{font-family:var(--mono);font-size:11px;padding:4px 10px;border-radius:4px;border:1px solid var(--line);background:var(--bg-card);color:var(--body);cursor:pointer;display:inline-flex;align-items:center;gap:5px}
-  .theme-toggle-btn:hover{border-color:var(--accent);color:var(--accent)}
-  .bar-cut { fill: var(--cut); }
-  .bar-band { fill: var(--band); }
-  .bar-keep { fill: var(--keep); }
-  .axis-text { fill: var(--slate); }
-  .axis-line { stroke: var(--line); }
-  h1{color:var(--navy);font-size:26px;margin:0 0 4px}
-  .sub{color:var(--slate);font-size:14px;margin:0 0 2px;max-width:820px}
-  .stamp{color:var(--slate);font-size:12.5px;margin:8px 0 0}
-  .stamp a{color:var(--accent);text-decoration:none}
-  .stamp a:hover{text-decoration:underline}
-  h2{color:var(--navy);font-size:18px;margin:34px 0 4px;border-top:2px solid var(--navy);padding-top:14px}
-  h2:first-of-type{margin-top:26px}
-  .intro{color:var(--slate);font-size:13.5px;margin:2px 0 14px;max-width:840px}
-
-  .controls{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end;
-    margin:14px 0 8px;padding:16px 18px;background:var(--alt);
-    border:1px solid var(--line);border-radius:8px}
-  .ctl label{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;
-    color:var(--slate);font-weight:bold;margin-bottom:7px}
-  .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-  .seg button{appearance:none;border:0;background:var(--bg-card);color:var(--body);
-    padding:8px 13px;font-size:13px;cursor:pointer;font-family:inherit}
-  .seg button+button{border-left:1px solid var(--line)}
-  input,select,textarea{background:var(--bg-card);color:var(--body);border:1px solid var(--line)}
-  .seg button.on{background:var(--fill);color:var(--fill-fg);font-weight:bold}
-  .slid{flex:1 1 360px;min-width:280px}
-  .slid input[type=range]{width:100%;margin:0;accent-color:var(--accent)}
-  .readcut{display:flex;align-items:baseline;gap:10px;margin-bottom:2px}
-  .readcut b{color:var(--navy);font-size:21px;font-variant-numeric:tabular-nums}
-  .readcut span{font-size:12.5px;color:var(--slate)}
-  .snap{margin-top:8px}
-  .snap button{appearance:none;font-family:inherit;font-size:12px;padding:5px 10px;
-    border:1px solid var(--line);background:var(--bg-card);color:var(--body);border-radius:6px;
-    cursor:pointer;margin-right:7px}
-  .snap button:hover{border-color:var(--accent);color:var(--accent)}
-
-  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:14px 0 0}
-  .tile{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:12px 15px;background:var(--bg-card)}
-  .tile b{display:block;color:var(--navy);font-size:18px;line-height:1.2;font-variant-numeric:tabular-nums}
-  .tile span{font-size:12.5px;color:var(--slate);display:block;margin-top:3px}
-  .tile em{font-style:normal;color:var(--body);font-size:12.5px;display:block;margin-top:5px;
-    font-variant-numeric:tabular-nums}
-
-  .spotlight{margin:14px 0 6px;padding:12px 16px;border-left:4px solid var(--accent);
-    background:var(--bg-card);border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0 6px 6px 0;font-size:14px;color:var(--body)}
-  .spotlight b{color:var(--navy);font-variant-numeric:tabular-nums}
-  .spotlight .tiny{display:block;margin-top:7px;font-size:12.5px;color:var(--slate)}
-  .delta{color:var(--bad);font-weight:bold}
-
-  figure{margin:16px 0 0}
-  svg{display:block;width:100%;height:auto;overflow:visible}
-  figcaption{font-size:12.5px;color:var(--slate);margin-top:8px;max-width:860px}
-  .hover{font-size:12.5px;color:var(--body);min-height:19px;margin:6px 0 0;
-    font-variant-numeric:tabular-nums}
-  .hover b{color:var(--navy)}
-  .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--slate);margin:10px 0 0}
-  .legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;
-    vertical-align:-1px}
-
-  pre.code{background:var(--alt);border:1px solid var(--line);border-radius:6px;
-    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;
-    padding:12px 14px;overflow-x:auto;margin:12px 0 10px;line-height:1.55;color:var(--body)}
-  pre.out{background:var(--bg-card);border:1px dashed var(--line);color:var(--body);white-space:pre-wrap}
-  pre.out .t{color:var(--good);font-weight:bold}
-  pre.out .f{color:var(--bad);font-weight:bold}
-  button.run{appearance:none;font-family:inherit;font-size:13.5px;font-weight:bold;
-    padding:9px 15px;border:1px solid var(--navy);background:var(--fill);color:var(--fill-fg);
-    border-radius:6px;cursor:pointer}
-  button.run:hover{background:#254b7a}
-
-  .foot{margin-top:34px;border-top:1px solid var(--line);padding-top:16px;
-    font-size:12.5px;color:var(--slate)}
-  .foot p{margin:0 0 9px;max-width:880px;text-align:justify;hyphens:auto;-webkit-hyphens:auto}
-  .foot b{color:var(--navy)}
-  .foot a{color:var(--accent);text-decoration:none}
-  .foot a:hover{text-decoration:underline}
-  .foot code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;
-    background:var(--alt);border:1px solid var(--line);border-radius:4px;padding:0 4px}
-  details summary{cursor:pointer;color:var(--navy);font-weight:bold;font-size:13px;margin-bottom:4px}
-  .sub,.intro{text-align:justify;hyphens:auto;-webkit-hyphens:auto}
-  @media (max-width:620px){ .readcut b{font-size:18px} h1{font-size:22px} }
+html[data-theme="light"]{--bg:#fbfcfd;--card:#fff;--alt:#f3f6f9;--line:#dde3ea;--text:#2d3748;--muted:#5a6778;--head:#1f3a5f;--accent:#2f6aa3;--go:#d5dce5;--stay:#3d6b99;--band:#93b4d6;--tie:#c0504d;--note:#fff8e6;--notel:#e8d7a6}
+html[data-theme="dark"]{--bg:#12171f;--card:#19202b;--alt:#1d2531;--line:#2c3746;--text:#e3e8ef;--muted:#a3aebc;--head:#dbe6f3;--accent:#7fb2e5;--go:#3a4555;--stay:#7aa7d6;--band:#3f6a94;--tie:#e07b78;--note:#2a2617;--notel:#4d4425}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5}
+.wrap{max-width:1040px;margin:0 auto;padding:22px 16px 48px}
+header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+h1{font-size:1.45rem;color:var(--head);margin:0 0 4px}
+h2{font-size:1.1rem;color:var(--head);margin:30px 0 6px;padding-top:12px;border-top:2px solid var(--line)}
+p{margin:6px 0}
+.muted{color:var(--muted);font-size:.92rem}
+a{color:var(--accent)}
+button{font:inherit}
+.theme{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:6px;padding:6px 10px;cursor:pointer;font-size:.85rem}
+.controls{display:flex;flex-wrap:wrap;gap:18px;margin:14px 0 8px;padding:14px;background:var(--alt);border:1px solid var(--line);border-radius:10px}
+.ctl{min-width:220px;flex:1}
+.ctl .lab{display:block;font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;margin-bottom:6px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);color:var(--text);padding:8px 12px;cursor:pointer;font-size:.9rem}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#fff}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.cutval{font-variant-numeric:tabular-nums;font-weight:600}
+.state{margin:10px 0;padding:9px 12px;border-radius:8px;border:1px solid var(--notel);background:var(--note);font-size:.92rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card .k{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.card .v{font-size:1.35rem;font-weight:650;color:var(--head);font-variant-numeric:tabular-nums}
+.card .s{font-size:.85rem;color:var(--muted)}
+.chart{width:100%;height:auto;display:block;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.85rem;color:var(--muted);margin:8px 0}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+footer{margin-top:34px;font-size:.85rem;color:var(--muted)}
+@media (max-width:560px){h1{font-size:1.2rem}.card .v{font-size:1.15rem}.seg button{padding:7px 9px;font-size:.85rem}}
+@media (prefers-reduced-motion:no-preference){.seg button,.theme{transition:background .15s}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="header-bar">
-    <div>
-      <p style="margin:0 0 10px;font-size:13px"><a href="https://nmairesearch.github.io/" style="color:var(--accent);text-decoration:none">&larr; NMAI Research · research portfolio</a></p>
-      <h1>The FineWeb-Edu Threshold Explorer</h1>
-      <p class="sub">The dataset card says to keep documents scoring 3 or more. That number is a rounded integer, the rounding is half-to-even, and the score it rounds was produced in bfloat16 on at most 510 tokens of text. Move the cut and watch what that costs.</p>
-    </div>
-    <button id="themeToggle" class="theme-toggle-btn" title="Toggle Light/Dark Theme">
-      <span id="themeIcon">◑</span>
-      <span id="themeLabel">THEME: LIGHT</span>
-    </button>
-  </div>
-  <p class="stamp">Corrected content-token measurements over the frozen audit dataset: 84,005,795 documents, 94 Common Crawl snapshots, 233 distinct score values &middot; paper: <a href="https://doi.org/10.5281/zenodo.21740081" target="_blank" rel="noopener">DOI 10.5281/zenodo.21740081</a> &middot; <a href="https://github.com/NMAIResearch/fineweb-edu-threshold" target="_blank" rel="noopener">code &amp; data</a> &middot; NMAI Research, ORCID <a href="https://orcid.org/0009-0003-4213-7769" target="_blank" rel="noopener">0009-0003-4213-7769</a> &middot; CC BY 4.0</p>
+<header>
+<div>
+<h1>FineWeb-Edu Threshold Explorer</h1>
+<p class="muted">Which pages of FineWeb-Edu-score-2 a threshold on the educational score keeps, worked out from the tables of the paper <a href="https://doi.org/10.5281/zenodo.21740081">Admission to FineWeb-Edu</a> (version 1.2; the link is the DOI of all versions). Page counts and newer crawls: 24 December 2026. Scores of the crawls of 2013 to 2023: a sample of August 2026.</p>
+</div>
+<button class="theme" id="theme" type="button" aria-label="Switch between light and dark">Light or dark</button>
+</header>
 
-  <p class="spotlight"><b>Correction notice.</b> The truncation series below excludes the CLS and SEP special tokens. The linked DOI and PDF remain the historical release. The separate fixed-score extension is retained in the repository as historical data and is unavailable here pending a raw-text recalculation. See <a href="CORRECTIONS.md">correction details</a>.</p>
+<p>A small classifier gives every page a score for educational value from 0 to 5. FineWeb-Edu keeps a page when its score, rounded to a whole number, is 3 or more. The page below lets a reader move the cutoff, change the rounding and choose the crawls.</p>
 
-  <h2>1. Move the cut</h2>
-  <p class="intro">The slider steps through every score that occurs in the sample, with 233 distinct values observed in this sample, consistent with bfloat16 output quantisation. The shipped filter admits a document when its rounded score reaches 3, which on this grid means a raw score strictly above 2.5. The rounding rule changes the answer at one place only: documents sitting exactly on the cut, which matters at 2.5 and 4.5 and nowhere else.</p>
-
-  <div class="controls">
-    <div class="ctl slid">
-      <label for="cut">Raw admission cut</label>
-      <div class="readcut"><b id="cutval">2.500000</b><span id="cutnote">as shipped: the effective boundary</span></div>
-      <input id="cut" type="range" min="0" max="232" step="1" value="96">
-      <div class="snap">
-        <button data-cut="2.5">2.5 as shipped</button>
-        <button data-cut="3">3.0 as documented</button>
-        <button data-cut="2">2.0</button>
-        <button data-cut="4">4.0</button>
-      </div>
-    </div>
-    <div class="ctl">
-      <label>Rounding rule</label>
-      <div class="seg" id="rule">
-        <button data-v="even" class="on">Half-to-even, as shipped</button>
-        <button data-v="up">Half-up</button>
-      </div>
-    </div>
-    <div class="ctl">
-      <label>Count by</label>
-      <div class="seg" id="weight">
-        <button data-v="docs" class="on">Documents</button>
-        <button data-v="tokens">Tokens</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="tiles">
-    <div class="tile"><b id="t-kept">&nbsp;</b><span id="t-kept-l">retained</span><em id="t-kept-x">&nbsp;</em></div>
-    <div class="tile"><b id="t-below">&nbsp;</b><span>of the retained corpus scored below the documented 3</span><em id="t-below-x">&nbsp;</em></div>
-    <div class="tile"><b id="t-tie">&nbsp;</b><span id="t-tie-l">documents sit exactly on the cut</span><em id="t-tie-x">&nbsp;</em></div>
-    <div class="tile"><b id="t-vs">&nbsp;</b><span>versus the shipped filter</span><em id="t-vs-x">&nbsp;</em></div>
-  </div>
-
-  <div class="spotlight" id="spot"></div>
-
-  <figure>
-    <div class="legend" style="justify-content:space-between">
-      <div>
-        <span><i style="background:var(--cut)"></i>cut</span>
-        <span style="margin-left:16px"><i style="background:var(--band)"></i>retained below the documented 3</span>
-        <span style="margin-left:16px"><i style="background:var(--keep)"></i>retained at 3 or above</span>
-      </div>
-      <div class="seg" id="scale" style="border-color:var(--line)">
-        <button data-v="linear" class="on">Linear</button>
-        <button data-v="log">Log</button>
-      </div>
-    </div>
-    <svg id="dist" viewBox="0 0 960 300" role="img" aria-label="Distribution of documents across the 233 bfloat16 score values, with the admission cut marked"></svg>
-    <p class="hover" id="hov">Hover a bar for the exact grid value.</p>
-    <figcaption>Every document in the sample, placed on the classifier's own score grid. Bar width is the gap to the next representable score, which is 0.0078125 below 2, 0.015625 from 2 to 4 and 0.03125 above 4, because bfloat16 keeps the same eight bits of mantissa at every magnitude. A wider score interval can collect more documents. Raw counts should therefore be interpreted alongside grid spacing; these bars alone do not establish why the underlying distribution has this shape. The occupied values and their counts show how moving the cut changes sample admission.</figcaption>
-  </figure>
-
-  <h2>2. The tie cohort</h2>
-  <p class="intro">Rounding half-to-even sends 2.5 down to 2 and 4.5 down to 4. Rounding half-up sends them to 3 and 5. Only the first of those changes what enters the corpus, and the shipped filter uses the rule that cuts. Switch the rule above and this cohort appears and disappears.</p>
-  <div class="spotlight" id="tiespot"></div>
-
-  <h2>3. What the classifier read</h2>
-  <p class="intro">The score is produced from at most 510 content tokens. Measured truncation is higher in later snapshots of this sample. This descriptive association does not isolate the cause or establish a monotonic increase.</p>
-  <div class="controls" style="padding:12px 18px">
-    <div class="ctl">
-      <label>Series</label>
-      <div class="seg" id="tser">
-        <button data-v="sampled" class="on">Sampled documents, 2013 to 2023</button>
-        <button disabled title="Historical series requires recalculation from raw text">Fixed-score series: correction pending</button>
-      </div>
-    </div>
-    <div class="ctl">
-      <label>Also plot</label>
-      <div class="seg" id="tover">
-        <button data-v="off" class="on">Truncation only</button>
-        <button data-v="on">Add rounded-in share</button>
-      </div>
-    </div>
-  </div>
-  <figure>
-    <svg id="trend" viewBox="0 0 960 320" role="img" aria-label="Truncation share by Common Crawl snapshot, rising across the series"></svg>
-    <p class="hover" id="thov">Hover a point for the snapshot.</p>
-    <figcaption id="tcap"></figcaption>
-  </figure>
-
-  <h2>4. Check the rounding yourself</h2>
-  <p class="intro">The rounding result needs none of the downloads and none of this page. Read <a href="https://github.com/huggingface/cosmopedia/blob/main/classification/run_edu_bert.py"><code>classification/run_edu_bert.py</code></a> in Hugging Face’s Cosmopedia repository, then run one line of NumPy against any FineWeb-Edu shard. The button below runs the same identity in your browser against the 233 grid values embedded in this page, weighted by how many documents sit on each.</p>
-  <pre class="code">(np.round(np.clip(df.score, 0, 5)).astype(int) == df.int_score).all()        # True
-(np.floor(np.clip(df.score, 0, 5) + 0.5).astype(int) == df.int_score).all()  # False</pre>
-  <button class="run" id="runcheck">Run the check on this page</button>
-  <pre class="code out" id="checkout">not run yet</pre>
-  <p class="intro" style="margin-top:10px">The first line is the rounding NumPy performs and the one the classifier's own inference script uses. The second is the rounding most readers assume. They disagree about two grid points, and one of those two sits on the admission boundary.</p>
-
-  <div class="foot">
-    <p><b>What this is.</b> A front-end over the frozen dataset behind <em>What actually admits a document to FineWeb-Edu</em>. The score grid, corrected per-snapshot truncation series and corrected retained-document summary are embedded in this file. Nothing is fetched at runtime. The corrected measurements differ from the historical DOI release as documented in the correction notice.</p>
-    <p><b>Sample.</b> One random shard from each Common Crawl dump in <code>HuggingFaceFW/fineweb-edu-score-2</code>, seeded and pinned before download. The 16 dumps covering 2024 and 2025 partition documents across shards by score, so a single shard from them is not a random sample; they are excluded from the headline, leaving 94 dumps and 84,005,795 documents spanning 2013 to 2023.</p>
-    <p><b>Guardrails.</b> <code>fineweb-edu-score-2</code> retains <code>int_score &gt;= 2</code> only, so the grid starts at a raw 1.5 and nothing here speaks to documents below it; the 975,821 documents at exactly 1.5 are a floor, not a full count. Retention percentages on this page are shares of that already-filtered population, not of raw Common Crawl. Truncation uses 188,000 sampled documents, 2,000 per snapshot, clustered within selected shards. No population confidence interval is claimed. The historical fixed-score series used capped, first-eligible document pools; fixing the score does not remove all composition or selection effects. Its correction is pending and it is not plotted.</p>
-    <p><b>What this does not claim.</b> No downstream model was trained or evaluated here, so nothing on this page says the corpus is worse for any of it. The finding is that a filter described in one line makes three decisions the line does not mention, and rounding admits most of the retained documents in this sample, as quantified above.</p>
-    <p><b>Disclosure.</b> No third party reviewed, funded or directed this work. Claude, made by Anthropic, assisted the original analysis. OpenAI GPT-6 assisted the correction. Both providers compete with model providers discussed in the research. Model assistance does not constitute independent acceptance.</p>
-    <p><b>Reproducibility.</b> The embedded tables are regenerated from <code>full_scores.parquet</code> and the analysis outputs by <code>build_tool.py</code>. The full pipeline, the pinned shard manifest and the write-up are in the <a href="https://doi.org/10.5281/zenodo.21740081" target="_blank" rel="noopener">Zenodo record</a> and the <a href="https://github.com/NMAIResearch/fineweb-edu-threshold" target="_blank" rel="noopener">GitHub repository</a>. Change the data, run the build, the page moves. &nbsp;&middot;&nbsp; <a href="https://nmairesearch.github.io/">More from NMAI Research</a></p>
-  </div>
+<div class="controls">
+<div class="ctl"><span class="lab" id="lab-cut">Cutoff: <span class="cutval" id="cutval">3</span></span>
+<input type="range" id="cut" min="0" max="1" step="1" value="0" aria-labelledby="lab-cut"></div>
+<div class="ctl"><span class="lab">Rounding</span><div class="seg" id="mode">
+<button type="button" data-v="even" aria-pressed="true">As the filter does it</button><button type="button" data-v="up" aria-pressed="false">Ties up</button><button type="button" data-v="none" aria-pressed="false">None</button></div></div>
+<div class="ctl"><span class="lab">Crawls</span><div class="seg" id="crawls">
+<button type="button" data-v="all" aria-pressed="true">All</button><button type="button" data-v="old" aria-pressed="false">2013 to 2023</button><button type="button" data-v="new" aria-pressed="false">2024 and 2025</button></div></div>
 </div>
 
+<div class="state" id="state">This first state shows the paper's figures for all 110 crawls: cutoff 3, rounded as the filter does it. Counts of the pages that stay and go are exact; the others are estimates.</div>
+
+<h2>Kept and cut pages</h2>
+<div class="cards">
+<div class="card"><div class="k">Stay</div><div class="v" id="v-stay">1.53 billion</div><div class="s" id="s-stay">of the 6.95 billion pages of FineWeb-Edu-score-2 in all 110 crawls (exact count)</div></div>
+<div class="card"><div class="k">Go</div><div class="v" id="v-go">5.42 billion</div><div class="s" id="s-go">the other pages of FineWeb-Edu-score-2 (exact count)</div></div>
+<div class="card"><div class="k">Stay only through the rounding</div><div class="v" id="v-through">869 million</div><div class="s" id="s-through">57.0% of the pages that stay; their score lies below the cutoff</div></div>
+<div class="card"><div class="k">At the tie</div><div class="v" id="v-tie">38.3 million</div><div class="s" id="s-tie">pages at exactly 2.5; this rounding sends them down (estimate)</div></div>
+</div>
+<svg class="chart" id="chart" viewBox="0 0 1000 320" role="img" aria-label="Pages by score: those that go, those that stay only through the rounding, those that stay with a score at or above the cutoff, and the tie"></svg>
+<div class="legend"><span><span class="sw" style="background:var(--go)"></span>Go</span><span><span class="sw" style="background:var(--band)"></span>Stay only through the rounding</span><span><span class="sw" style="background:var(--stay)"></span>Stay, score at or above the cutoff</span><span><span class="sw" style="background:var(--tie)"></span>The tie</span></div>
+<p class="muted">One bar for each score that occurs; the scores lie on a grid, because the classifier computed them in bfloat16, and the grid is finer below 2 and coarser above 4. Heights are pages per unit of score, estimated from the samples.</p>
+
+<h2>Long pages: the first 510 tokens against the length</h2>
+<p>The classifier reads only the first 510 tokens of a page. Of the pages that stay:</p>
+<div class="cards">
+<div class="card"><div class="k">Longer than 510 tokens</div><div class="v" id="v-long">about 60%</div><div class="s">of the pages that stay (estimate)</div></div>
+<div class="card"><div class="k">Text the classifier reads</div><div class="v" id="v-read">about 42%</div><div class="s">of all their text (estimate)</div></div>
+</div>
+<svg class="chart" id="lchart" viewBox="0 0 1000 280" role="img" aria-label="Pages that stay, by length in tokens, with the 510-token limit marked"></svg>
+<div class="legend"><span><span class="sw" style="background:var(--stay)"></span>Read in full</span><span><span class="sw" style="background:var(--band)"></span>Cut short after 510 tokens</span></div>
+<p class="muted">Lengths in the classifier's own tokens, from the length samples of the paper (188,000 pages of the older crawls and 30,720 of the newer).</p>
+
+<footer>
+<p>Made by build_explorer.py from the CSV tables of the paper's record; the page loads nothing from any other address. Page counts of all crawls are exact; everything else comes from samples and is an estimate. Licence: CC BY 4.0.</p>
+<p>The page was written with the assistance of Claude, a model of Anthropic; the paper names every model that helped and the interests of their makers.</p>
+</footer>
+</div>
 <script>
-/* ---------------------------------------------------------------------------
-   Frozen data. Regenerated by build_tool.py; do not hand-edit between markers.
-   --------------------------------------------------------------------------- */
-/* GRID-START */
-const GRID_CSV = `score,docs,tokens,int_score
-1.5,975821,802820095,2
-1.5078125,966233,797132018,2
-1.515625,954103,789768681,2
-1.5234375,943518,781815850,2
-1.53125,932612,774309708,2
-1.5390625,921033,767893113,2
-1.546875,912875,758327230,2
-1.5546875,900104,752068030,2
-1.5625,891456,743106794,2
-1.5703125,877589,735213341,2
-1.578125,869695,730728615,2
-1.5859375,860388,720328680,2
-1.59375,847139,710999648,2
-1.6015625,839549,712575345,2
-1.609375,831437,701479452,2
-1.6171875,818825,691601136,2
-1.625,809689,687885976,2
-1.6328125,799352,677513459,2
-1.640625,790446,672548567,2
-1.6484375,782248,663559056,2
-1.65625,773361,660656907,2
-1.6640625,763700,652437464,2
-1.671875,755531,646667767,2
-1.6796875,746586,641423551,2
-1.6875,736708,631782257,2
-1.6953125,727681,627120120,2
-1.703125,720281,620048056,2
-1.7109375,711625,616677733,2
-1.71875,704322,610648952,2
-1.7265625,695444,602491075,2
-1.734375,687266,594637905,2
-1.7421875,680832,590465213,2
-1.75,672603,588090689,2
-1.7578125,664245,583507151,2
-1.765625,659086,576898196,2
-1.7734375,648756,569880222,2
-1.78125,641036,562185282,2
-1.7890625,634796,554211910,2
-1.796875,625309,551882001,2
-1.8046875,618778,548027122,2
-1.8125,610612,540022641,2
-1.8203125,605151,535729610,2
-1.828125,599115,531142949,2
-1.8359375,590112,526998604,2
-1.84375,583048,520492529,2
-1.8515625,575926,511942393,2
-1.859375,570144,509859514,2
-1.8671875,563583,505447867,2
-1.875,558653,499277749,2
-1.8828125,550888,493766826,2
-1.890625,545054,491745706,2
-1.8984375,538544,486779713,2
-1.90625,532789,480888652,2
-1.9140625,525716,472585389,2
-1.921875,519894,470200826,2
-1.9296875,513638,464853932,2
-1.9375,506986,458853594,2
-1.9453125,501562,455556877,2
-1.953125,496088,451232219,2
-1.9609375,489161,444735936,2
-1.96875,484131,443139256,2
-1.9765625,479549,439690159,2
-1.984375,475186,435653961,2
-1.9921875,467672,426341642,2
-2.0,692980,634168194,2
-2.015625,905451,839727333,2
-2.03125,885960,818954574,2
-2.046875,864234,798864771,2
-2.0625,844613,789261418,2
-2.078125,826638,768742829,2
-2.09375,807458,755437770,2
-2.109375,788353,738137661,2
-2.125,774538,726692045,2
-2.140625,756008,712261532,2
-2.15625,738106,698725282,2
-2.171875,723026,684813310,2
-2.1875,707693,671768931,2
-2.203125,690870,656837140,2
-2.21875,674521,643095111,2
-2.234375,661046,632468194,2
-2.25,645944,618807040,2
-2.265625,633071,607437156,2
-2.28125,617850,596303253,2
-2.296875,605803,584357490,2
-2.3125,592490,571673915,2
-2.328125,580661,560626640,2
-2.34375,566634,548570516,2
-2.359375,554421,539473043,2
-2.375,543367,531351561,2
-2.390625,532123,522571620,2
-2.40625,519826,509662797,2
-2.421875,509127,499343314,2
-2.4375,497949,486730983,2
-2.453125,488155,480350310,2
-2.46875,477773,470393679,2
-2.484375,467968,461391891,2
-2.5,458461,453575404,2
-2.515625,449176,446847628,3
-2.53125,439101,435333198,3
-2.546875,430132,425202245,3
-2.5625,421517,419415772,3
-2.578125,411924,411351779,3
-2.59375,404430,404264507,3
-2.609375,397250,397482805,3
-2.625,387278,385160620,3
-2.640625,378682,380257585,3
-2.65625,371167,370555297,3
-2.671875,364374,365840182,3
-2.6875,355646,357868263,3
-2.703125,350061,352424656,3
-2.71875,342196,344523620,3
-2.734375,335803,336642864,3
-2.75,328369,333086489,3
-2.765625,321518,325631943,3
-2.78125,315414,318001058,3
-2.796875,308626,313305796,3
-2.8125,303145,308742741,3
-2.828125,296200,299588217,3
-2.84375,289758,294650760,3
-2.859375,283569,288822198,3
-2.875,277164,282603183,3
-2.890625,271481,276738330,3
-2.90625,267628,274892659,3
-2.921875,260827,266068269,3
-2.9375,255884,262322488,3
-2.953125,250341,257922436,3
-2.96875,243910,249008350,3
-2.984375,239895,246986925,3
-3.0,234370,242433743,3
-3.015625,228710,234109909,3
-3.03125,224009,232174131,3
-3.046875,219552,227852047,3
-3.0625,214462,220285669,3
-3.078125,209452,217740476,3
-3.09375,205332,213520374,3
-3.109375,200584,207176718,3
-3.125,196532,204122766,3
-3.140625,191098,199371649,3
-3.15625,186720,195550302,3
-3.171875,182832,190737914,3
-3.1875,177995,187148717,3
-3.203125,174148,182295595,3
-3.21875,170152,178559184,3
-3.234375,166023,174915749,3
-3.25,163039,172460881,3
-3.265625,157430,166335197,3
-3.28125,154349,162962495,3
-3.296875,150099,157974875,3
-3.3125,145569,154974721,3
-3.328125,142331,150722787,3
-3.34375,138777,147799775,3
-3.359375,135689,144623368,3
-3.375,132422,140861549,3
-3.390625,128486,137711663,3
-3.40625,125348,134461548,3
-3.421875,120864,129340191,3
-3.4375,118413,127473971,3
-3.453125,114391,123248709,3
-3.46875,111522,119591728,3
-3.484375,108358,118058515,3
-3.5,104967,114280069,4
-3.515625,102464,110848300,4
-3.53125,99822,108089128,4
-3.546875,95932,104712507,4
-3.5625,92786,99893445,4
-3.578125,89798,96534701,4
-3.59375,87331,94555409,4
-3.609375,83530,91411093,4
-3.625,80790,89022617,4
-3.640625,79089,86705532,4
-3.65625,75504,82606565,4
-3.671875,72516,79351777,4
-3.6875,70328,78309526,4
-3.703125,67269,74718586,4
-3.71875,64961,71295250,4
-3.734375,62910,68349175,4
-3.75,60143,66953638,4
-3.765625,57656,63251516,4
-3.78125,54965,60447542,4
-3.796875,52875,57813974,4
-3.8125,50856,56244469,4
-3.828125,48150,53156254,4
-3.84375,46617,50866293,4
-3.859375,44541,48773991,4
-3.875,42006,46653343,4
-3.890625,39911,44472688,4
-3.90625,38234,41825139,4
-3.921875,36407,40427979,4
-3.9375,34379,37774018,4
-3.953125,32559,35728195,4
-3.96875,30876,33835502,4
-3.984375,29462,32493306,4
-4.0,41069,44454856,4
-4.03125,49291,52890723,4
-4.0625,43311,47065481,4
-4.09375,38381,41309815,4
-4.125,33516,35424738,4
-4.15625,29023,30770079,4
-4.1875,25200,26395906,4
-4.21875,21465,21923949,4
-4.25,18280,19126997,4
-4.28125,15731,16116023,4
-4.3125,13331,13289989,4
-4.34375,10982,10883055,4
-4.375,9284,9174561,4
-4.40625,7674,7522502,4
-4.4375,6309,6261345,4
-4.46875,4929,4854451,4
-4.5,4108,3783005,4
-4.53125,3326,3104224,5
-4.5625,2604,2429862,5
-4.59375,2128,2052083,5
-4.625,1575,1416361,5
-4.65625,1229,1052968,5
-4.6875,931,852002,5
-4.71875,687,617292,5
-4.75,484,426038,5
-4.78125,398,341082,5
-4.8125,301,255376,5
-4.84375,209,152818,5
-4.875,162,135385,5
-4.90625,110,84766,5
-4.9375,68,55427,5
-4.96875,49,36128,5
-5.0,34,20056,5
-5.03125,32,26535,5
-5.0625,21,10616,5
-5.09375,11,13016,5
-5.125,3,1110,5
-5.15625,4,5454,5
-5.21875,3,2941,5
-5.25,5,8128,5
-5.28125,1,862,5`;
-/* GRID-END */
-/* DUMPS-START */
-const DUMP_CSV = `dump,docs,rounded_in_pct,n_tok,truncated,trunc_pct
-CC-MAIN-2013-20,894848,12.024,2000,980,49.00
-CC-MAIN-2013-48,892104,11.882,2000,1037,51.85
-CC-MAIN-2014-10,891695,12.144,2000,1092,54.60
-CC-MAIN-2014-15,894812,12.274,2000,1032,51.60
-CC-MAIN-2014-23,881811,12.114,2000,1027,51.35
-CC-MAIN-2014-35,895454,11.787,2000,1066,53.30
-CC-MAIN-2014-41,881820,12.342,2000,1024,51.20
-CC-MAIN-2014-42,879466,11.805,2000,973,48.65
-CC-MAIN-2014-49,877157,12.219,2000,1021,51.05
-CC-MAIN-2014-52,880423,11.997,2000,1017,50.85
-CC-MAIN-2015-06,882823,12.137,2000,1026,51.30
-CC-MAIN-2015-11,877275,11.941,2000,1044,52.20
-CC-MAIN-2015-14,872370,12.212,2000,1023,51.15
-CC-MAIN-2015-18,879376,11.946,2000,1029,51.45
-CC-MAIN-2015-22,878928,12.190,2000,1003,50.15
-CC-MAIN-2015-27,874268,12.244,2000,1048,52.40
-CC-MAIN-2015-32,882221,11.863,2000,1002,50.10
-CC-MAIN-2015-35,874961,11.893,2000,1018,50.90
-CC-MAIN-2015-40,868823,12.221,2000,1067,53.35
-CC-MAIN-2015-48,877601,11.999,2000,1033,51.65
-CC-MAIN-2016-07,866379,11.972,2000,1010,50.50
-CC-MAIN-2016-18,876003,12.184,2000,1016,50.80
-CC-MAIN-2016-22,847771,12.045,2000,1038,51.90
-CC-MAIN-2016-26,857081,12.116,2000,1072,53.60
-CC-MAIN-2016-30,849392,12.058,2000,1032,51.60
-CC-MAIN-2016-36,837767,12.153,2000,1034,51.70
-CC-MAIN-2016-40,867886,12.171,2000,1047,52.35
-CC-MAIN-2016-44,918710,12.272,2000,993,49.65
-CC-MAIN-2016-50,911811,12.503,2000,980,49.00
-CC-MAIN-2017-04,918864,12.482,2000,1008,50.40
-CC-MAIN-2017-09,914545,12.358,2000,1053,52.65
-CC-MAIN-2017-13,906559,12.513,2000,1022,51.10
-CC-MAIN-2017-17,906772,12.401,2000,1064,53.20
-CC-MAIN-2017-22,914127,12.213,2000,1051,52.55
-CC-MAIN-2017-26,933134,12.083,2000,1036,51.80
-CC-MAIN-2017-30,907596,12.169,2000,984,49.20
-CC-MAIN-2017-34,965223,11.748,2000,1036,51.80
-CC-MAIN-2017-39,927250,12.065,2000,1057,52.85
-CC-MAIN-2017-43,950688,11.808,2000,1007,50.35
-CC-MAIN-2017-47,927116,12.048,2000,1039,51.95
-CC-MAIN-2017-51,953225,11.830,2000,1039,51.95
-CC-MAIN-2018-05,921866,12.184,2000,1059,52.95
-CC-MAIN-2018-09,955882,12.153,2000,1002,50.10
-CC-MAIN-2018-13,953508,12.002,2000,989,49.45
-CC-MAIN-2018-17,954980,12.220,2000,1064,53.20
-CC-MAIN-2018-22,941889,12.132,2000,1049,52.45
-CC-MAIN-2018-26,929606,12.580,2000,1062,53.10
-CC-MAIN-2018-30,934517,12.185,2000,1088,54.40
-CC-MAIN-2018-34,939183,12.789,2000,1078,53.90
-CC-MAIN-2018-39,937281,12.246,2000,1053,52.65
-CC-MAIN-2018-43,923842,12.941,2000,1097,54.85
-CC-MAIN-2018-47,894110,12.540,2000,1091,54.55
-CC-MAIN-2018-51,920809,12.339,2000,1084,54.20
-CC-MAIN-2019-04,920873,12.082,2000,1072,53.60
-CC-MAIN-2019-09,912627,12.343,2000,1088,54.40
-CC-MAIN-2019-13,898225,12.412,2000,1108,55.40
-CC-MAIN-2019-18,899704,12.377,2000,1086,54.30
-CC-MAIN-2019-22,894131,12.308,2000,1120,56.00
-CC-MAIN-2019-26,900853,12.288,2000,1105,55.25
-CC-MAIN-2019-30,906701,12.338,2000,1097,54.85
-CC-MAIN-2019-35,907089,12.255,2000,1164,58.20
-CC-MAIN-2019-39,905838,12.326,2000,1113,55.65
-CC-MAIN-2019-43,912479,12.436,2000,1095,54.75
-CC-MAIN-2019-47,890717,12.358,2000,1116,55.80
-CC-MAIN-2019-51,896548,12.572,2000,1097,54.85
-CC-MAIN-2020-05,895200,12.582,2000,1130,56.50
-CC-MAIN-2020-10,887413,12.472,2000,1083,54.15
-CC-MAIN-2020-16,904267,12.549,2000,1089,54.45
-CC-MAIN-2020-24,910451,12.307,2000,1103,55.15
-CC-MAIN-2020-29,904587,12.498,2000,1116,55.80
-CC-MAIN-2020-34,890338,12.517,2000,1106,55.30
-CC-MAIN-2020-40,912755,12.329,2000,1105,55.25
-CC-MAIN-2020-45,888599,12.345,2000,1121,56.05
-CC-MAIN-2020-50,904339,12.398,2000,1087,54.35
-CC-MAIN-2021-04,904516,12.415,2000,1181,59.05
-CC-MAIN-2021-10,888288,12.404,2000,1115,55.75
-CC-MAIN-2021-17,875511,12.509,2000,1139,56.95
-CC-MAIN-2021-21,868371,12.578,2000,1118,55.90
-CC-MAIN-2021-25,876825,12.396,2000,1125,56.25
-CC-MAIN-2021-31,882815,12.598,2000,1166,58.30
-CC-MAIN-2021-39,864457,12.516,2000,1179,58.95
-CC-MAIN-2021-43,878637,12.616,2000,1102,55.10
-CC-MAIN-2021-49,868554,12.536,2000,1113,55.65
-CC-MAIN-2022-05,864396,12.698,2000,1154,57.70
-CC-MAIN-2022-21,873589,12.744,2000,1192,59.60
-CC-MAIN-2022-27,864927,12.718,2000,1151,57.55
-CC-MAIN-2022-33,860056,12.543,2000,1185,59.25
-CC-MAIN-2022-40,854516,12.829,2000,1212,60.60
-CC-MAIN-2022-49,851927,12.810,2000,1146,57.30
-CC-MAIN-2023-06,864591,12.853,2000,1172,58.60
-CC-MAIN-2023-14,827764,12.800,2000,1262,63.10
-CC-MAIN-2023-23,818325,12.893,2000,1207,60.35
-CC-MAIN-2023-40,835297,13.227,2000,1184,59.20
-CC-MAIN-2023-50,835091,13.253,2000,1157,57.85`;
-/* DUMPS-END */
-/* METRICS-START */
-const METRICS = {"purpose": "Authoritative content-only metrics derived from unchanged frozen encoded lengths", "input_sha256": "983def5d5a306dd6777f3be13136ec135a73c89bd120cd96058ff05b7e56aed2", "counting": "bert_tokens includes CLS and SEP; subtract two before applying the content budget", "content_budget": 510, "populations": {"all": {"n": 188000, "truncated": 101357, "old_truncated": 101714, "content_tokens": 170394619, "visible_content_tokens": 77482545, "truncated_pct": 53.91329787234043, "visible_pct": 45.472413069569996, "median_content_tokens": 555.0}, "retained": {"n": 40431, "truncated": 23445, "old_truncated": 23516, "content_tokens": 40802906, "visible_content_tokens": 17087287, "truncated_pct": 57.98768271870595, "visible_pct": 41.87762263795623, "median_content_tokens": 605.0}, "rounded_in": {"n": 23081, "truncated": 13064, "old_truncated": 13109, "content_tokens": 22711107, "visible_content_tokens": 9649650, "truncated_pct": 56.6006672154586, "visible_pct": 42.488681859497206, "median_content_tokens": 591.0}, "above": {"n": 17350, "truncated": 10381, "old_truncated": 10407, "content_tokens": 18091799, "visible_content_tokens": 7437637, "truncated_pct": 59.83285302593659, "visible_pct": 41.110544064744474, "median_content_tokens": 623.0}, "tie": {"n": 998, "truncated": 561, "old_truncated": 563, "content_tokens": 896312, "visible_content_tokens": 411992, "truncated_pct": 56.212424849699396, "visible_pct": 45.96524424530743, "median_content_tokens": 581.5}}, "trend": {"n_dumps": 94, "first_pct": 49.0, "last_pct": 57.85, "pearson_year": 0.8496383913803628}, "content_gpt2_median_ratio": 0.9739046591057036};
-/* METRICS-END */
-
-/* ---- parsing ---- */
-function parseCSV(t){
-  const [head, ...lines] = t.trim().split("\n");
-  const cols = head.split(",");
-  return lines.map(l => {
-    const p = l.split(","), o = {};
-    cols.forEach((c, i) => { const v = p[i]; o[c] = (v === "" || isNaN(v)) ? v : +v; });
-    return o;
-  });
+const D = {"grid":[1.5,1.5078125,1.515625,1.5234375,1.53125,1.5390625,1.546875,1.5546875,1.5625,1.5703125,1.578125,1.5859375,1.59375,1.6015625,1.609375,1.6171875,1.625,1.6328125,1.640625,1.6484375,1.65625,1.6640625,1.671875,1.6796875,1.6875,1.6953125,1.703125,1.7109375,1.71875,1.7265625,1.734375,1.7421875,1.75,1.7578125,1.765625,1.7734375,1.78125,1.7890625,1.796875,1.8046875,1.8125,1.8203125,1.828125,1.8359375,1.84375,1.8515625,1.859375,1.8671875,1.875,1.8828125,1.890625,1.8984375,1.90625,1.9140625,1.921875,1.9296875,1.9375,1.9453125,1.953125,1.9609375,1.96875,1.9765625,1.984375,1.9921875,2.0,2.015625,2.03125,2.046875,2.0625,2.078125,2.09375,2.109375,2.125,2.140625,2.15625,2.171875,2.1875,2.203125,2.21875,2.234375,2.25,2.265625,2.28125,2.296875,2.3125,2.328125,2.34375,2.359375,2.375,2.390625,2.40625,2.421875,2.4375,2.453125,2.46875,2.484375,2.5,2.515625,2.53125,2.546875,2.5625,2.578125,2.59375,2.609375,2.625,2.640625,2.65625,2.671875,2.6875,2.703125,2.71875,2.734375,2.75,2.765625,2.78125,2.796875,2.8125,2.828125,2.84375,2.859375,2.875,2.890625,2.90625,2.921875,2.9375,2.953125,2.96875,2.984375,3.0,3.015625,3.03125,3.046875,3.0625,3.078125,3.09375,3.109375,3.125,3.140625,3.15625,3.171875,3.1875,3.203125,3.21875,3.234375,3.25,3.265625,3.28125,3.296875,3.3125,3.328125,3.34375,3.359375,3.375,3.390625,3.40625,3.421875,3.4375,3.453125,3.46875,3.484375,3.5,3.515625,3.53125,3.546875,3.5625,3.578125,3.59375,3.609375,3.625,3.640625,3.65625,3.671875,3.6875,3.703125,3.71875,3.734375,3.75,3.765625,3.78125,3.796875,3.8125,3.828125,3.84375,3.859375,3.875,3.890625,3.90625,3.921875,3.9375,3.953125,3.96875,3.984375,4.0,4.03125,4.0625,4.09375,4.125,4.15625,4.1875,4.21875,4.25,4.28125,4.3125,4.34375,4.375,4.40625,4.4375,4.46875,4.5,4.53125,4.5625,4.59375,4.625,4.65625,4.6875,4.71875,4.75,4.78125,4.8125,4.84375,4.875,4.90625,4.9375,4.96875,5.0,5.03125,5.0625,5.09375,5.125,5.15625,5.1875,5.21875,5.25,5.28125],"dist":{"old":[67620184.1,66943845.8,66134798.6,65382209.5,64614550.0,63799307.6,63259256.1,62402783.2,61813380.0,60833539.2,60309172.2,59659834.5,58738361.9,58190045.2,57671470.9,56773668.3,56150750.4,55422215.6,54812841.9,54256453.6,53652177.4,52968988.4,52393212.3,51819087.0,51112868.3,50485572.3,49997686.7,49382308.2,48881532.2,48287020.1,47701076.4,47248818.0,46672396.9,46113276.7,45763274.7,45016845.9,44515114.2,44066450.9,43404480.3,42979532.5,42407711.2,42036228.2,41607342.1,40989186.9,40498116.6,40009521.5,39620893.5,39141282.4,38818597.3,38275972.7,37883675.7,37415748.6,36994997.2,36539859.4,36135669.2,35720637.4,35243694.6,34886875.5,34495954.3,34011864.6,33662552.3,33370524.4,33045767.0,32523626.1,48203415.4,62983770.8,61635666.0,60147258.1,58744873.0,57558553.7,56200156.1,54888910.7,53928647.5,52609555.0,51377969.6,50373008.8,49302202.1,48120565.4,46997616.9,46063848.1,45001176.5,44111988.9,43086670.5,42225733.3,41302627.7,40486631.3,39510537.3,38670723.5,37898632.6,37125327.5,36246134.7,35506017.7,34740487.1,34066374.4,33339379.4,32635360.1,31983607.6,31392990.2,30672759.6,30047129.3,29435533.2,28787546.8,28239985.0,27753188.4,27064083.7,26470624.8,25937155.2,25470536.3,24851058.6,24466158.6,23917061.4,23459535.3,22955508.4,22467576.1,22052812.3,21571109.3,21194945.8,20712032.1,20259498.1,19830276.6,19355709.8,18973006.1,18697320.4,18234895.9,17882058.2,17483544.5,17051319.4,16757873.7,16368139.0,15977808.9,15659102.2,15332110.7,14985305.0,14628628.0,14337653.3,14019564.9,13713708.0,13343106.6,13054744.7,12768162.3,12420552.5,12172185.6,11884888.0,11600032.6,11390849.0,10997598.3,10785566.2,10476432.2,10177523.8,9934354.5,9676020.4,9466799.2,9233490.9,8964051.2,8740229.0,8433908.3,8252951.6,7975292.4,7777661.5,7556230.4,7307786.8,7139626.4,6962429.7,6685779.6,6466530.3,6256522.1,6085642.5,5822900.1,5622484.9,5503255.9,5261092.7,5054635.8,4896703.7,4677386.9,4523341.0,4382627.8,4190107.4,4009992.6,3826893.7,3670153.3,3537571.4,3351095.4,3238825.7,3093362.5,2923255.3,2776316.8,2658965.6,2530249.3,2394198.9,2262694.0,2149913.9,2049652.7,2854982.1,3426184.9,3008015.9,2665202.4,2327769.1,2016935.4,1750620.3,1491308.1,1266668.0,1093918.5,924627.7,760378.1,648619.0,535171.0,436839.3,342535.5,286935.9,232227.7,180539.3,148156.1,109932.3,85165.6,65173.4,48034.3,33740.3,27647.6,21245.2,14830.8,11279.9,7679.0,4767.9,3313.4,2370.4,2412.0,1507.6,732.2,236.4,275.7,0.0,224.4,328.0,57.2],"new":[11951114.1,11822616.6,11700035.8,11575311.5,11438065.9,11307951.8,11213777.8,11092141.0,10950476.0,10853265.8,10656629.5,10614033.8,10461064.5,10361319.0,10232360.5,10110200.3,10021525.3,9931250.8,9821555.8,9721783.9,9578842.2,9476758.5,9427493.0,9335628.3,9207211.4,9129707.9,9017145.7,8883651.6,8807100.0,8733703.4,8634616.0,8514579.7,8449393.4,8338745.7,8233668.0,8151518.7,8113058.2,7988238.1,7915524.7,7841083.3,7755744.5,7681281.3,7602485.9,7494166.3,7398151.8,7332990.4,7245693.3,7166127.5,7087082.2,7004772.6,6955350.7,6854144.7,6811094.5,6744722.0,6615218.5,6575773.0,6524750.0,6451007.2,6374150.5,6321034.9,6238109.8,6191163.8,6100085.1,6029024.6,8972925.1,11731661.9,11467332.8,11237194.3,11012869.3,10773483.2,10557126.3,10369589.8,10117553.3,9913099.0,9732593.6,9540730.2,9333645.0,9169658.7,8942855.6,8772753.8,8604983.3,8438833.7,8252331.2,8105695.9,7945775.5,7789496.1,7647729.5,7509898.3,7343013.3,7203147.7,7057258.7,6911527.2,6793129.1,6648361.9,6529804.4,6421632.4,6312012.0,6189445.8,6063629.1,5939088.3,5819684.4,5716293.9,5610957.2,5496050.4,5400258.1,5285948.7,5176473.8,5095776.5,5019706.3,4923906.0,4839649.7,4723966.7,4646955.8,4558162.4,4489645.6,4403799.0,4297705.7,4235174.8,4148310.7,4089182.5,3989667.4,3918398.4,3859133.4,3764162.1,3697553.2,3620377.6,3542422.9,3479503.4,3412962.3,3360552.3,3272937.8,3194374.4,3130029.1,3088421.2,3003383.4,2935431.9,2882089.7,2809309.8,2769964.9,2701619.8,2639197.7,2589598.6,2533743.0,2468489.4,2401621.6,2347603.6,2294204.0,2235078.0,2195299.7,2146129.1,2082208.5,2026777.5,1972404.7,1925993.5,1876251.1,1818307.2,1772540.6,1727506.2,1680177.4,1634096.7,1592724.4,1534747.7,1498792.5,1449894.6,1409638.7,1361631.2,1311304.6,1275193.0,1229868.8,1187627.8,1142150.4,1113005.0,1070150.3,1028425.3,983666.6,955463.5,913728.8,873792.4,851325.9,807833.2,777988.9,744877.5,703080.1,675243.2,634329.3,618694.8,580435.9,553443.9,524219.0,494695.3,470320.9,446812.6,619652.0,738768.3,656078.0,569496.5,506478.2,434258.2,375494.9,317699.5,273279.5,231064.6,191118.7,162326.9,133346.3,108703.5,86728.4,71555.3,58484.2,47243.4,35636.7,29404.4,22774.6,18036.2,13051.6,9297.2,8091.2,6206.8,4088.3,3103.3,2193.6,1659.0,1131.4,690.7,429.4,491.7,189.4,191.8,30.5,55.9,42.7,0.0,15.7,0.0],"all":[79571298.3,78766462.4,77834834.4,76957521.0,76052616.0,75107259.4,74473033.9,73494924.2,72763856.0,71686805.1,70965801.7,70273868.3,69199426.4,68551364.2,67903831.3,66883868.6,66172275.7,65353466.4,64634397.7,63978237.4,63231019.6,62445746.9,61820705.3,61154715.3,60320079.7,59615280.2,59014832.4,58265959.8,57688632.2,57020723.5,56335692.5,55763397.7,55121790.4,54452022.5,53996942.7,53168364.6,52628172.4,52054688.9,51320005.0,50820615.8,50163455.7,49717509.5,49209827.9,48483353.2,47896268.4,47342511.9,46866586.8,46307410.0,45905679.5,45280745.3,44839026.4,44269893.4,43806091.7,43284581.4,42750887.8,42296410.4,41768444.6,41337882.7,40870104.8,40332899.6,39900662.0,39561688.2,39145852.1,38552650.7,57176340.5,74715432.8,73102998.7,71384452.5,69757742.4,68332036.8,66757282.4,65258500.5,64046200.8,62522654.0,61110563.1,59913739.0,58635847.1,57290224.1,55940472.5,54836601.8,53606159.8,52550822.6,51339001.6,50331429.2,49248403.2,48276127.5,47158266.8,46180621.8,45241645.8,44328475.2,43303393.4,42417544.9,41533616.1,40714736.3,39869183.7,39056992.5,38295619.6,37582435.9,36736388.7,35986217.7,35255217.6,34503840.7,33850942.3,33249238.8,32464341.8,31756573.4,31113629.0,30566312.9,29870764.9,29390064.6,28756711.1,28183502.0,27602464.2,27025738.5,26542457.9,25974908.4,25492651.6,24947206.9,24407808.8,23919459.1,23345377.2,22891404.5,22556453.8,21999058.0,21579611.4,21103922.1,20593742.3,20237377.1,19781101.2,19338361.3,18932040.0,18526485.2,18115334.1,17717049.3,17341036.7,16954996.8,16595797.8,16152416.5,15824709.6,15469782.0,15059750.2,14761784.2,14418631.0,14068522.0,13792470.6,13345201.9,13079770.2,12711510.2,12372823.4,12080483.5,11758228.9,11493576.7,11205895.6,10890044.7,10616480.1,10252215.5,10025492.2,9702798.6,9457838.9,9190327.1,8900511.1,8674374.1,8461222.2,8135674.2,7876169.0,7618153.3,7396947.1,7098093.1,6852353.7,6690883.6,6403243.0,6167640.8,5966854.0,5705812.2,5507007.6,5338091.2,5103836.1,4883785.0,4678219.6,4477986.4,4315560.2,4095972.9,3941905.8,3768605.7,3557584.5,3395011.7,3239401.5,3083693.2,2918417.9,2757389.4,2620234.8,2496465.2,3474634.1,4164953.2,3664093.9,3234698.9,2834247.3,2451193.6,2126115.3,1809007.7,1539947.5,1324983.1,1115746.4,922705.0,781965.3,643874.5,523567.7,414090.8,345420.1,279471.1,216176.0,177560.5,132707.0,103201.9,78225.0,57331.5,41831.5,33854.4,25333.5,17934.1,13473.5,9338.0,5899.3,4004.1,2799.8,2903.8,1697.0,924.0,266.9,331.5,42.7,224.4,343.7,57.2]},"len":{"old":[[69825179.555,35968591.219,28318060616.322,57718371153.222,2875756.701,10508561.794,11677230.758,8795039.084,14455622.722,7545258.391,7752246.532,2321093.99,1883795.979,1059198.177,951375.428],[68718692.352,35232679.452,27918588704.869,55958068397.226,2284871.783,11391265.943,10577409.653,9232465.521,13658283.565,7654172.09,7807449.685,2308796.508,1844938.576,637513.968,1321525.06],[64869051.547,32049223.137,26031568938.654,49835127405.549,2346208.319,11547176.924,10317623.978,8608819.189,12669445.695,7715642.428,6368736.567,2237775.625,1353658.044,635449.931,1068514.847],[62797744.732,31160366.623,25286168464.464,48030336624.439,2152222.339,10434654.427,10740212.203,8310289.14,12625453.299,7593254.235,5823944.37,2055485.146,1760493.076,495881.74,805854.758],[64750718.277,33482865.596,26416163888.983,52719174964.474,2459944.682,10001289.16,10205711.382,8600907.457,11999039.385,8105993.421,7001614.856,2599302.496,1919038.768,740071.135,1117805.535],[63568989.519,31477928.069,25675207613.111,50912954925.918,2472385.446,9751870.178,10813217.929,9053587.897,14034464.848,5099266.691,5796622.983,2750280.769,2299824.327,543742.307,953726.143],[64090853.579,33221014.539,26062848840.294,58568102665.004,2108094.773,10812016.077,9587731.237,8361996.953,12895255.743,7164393.163,6963547.366,2788759.685,1726975.803,411673.026,1270409.752],[62132454.633,30367921.661,24909679053.444,48855049718.635,2550974.987,10254852.656,10205635.955,8753069.374,11934035.129,6755885.32,6128761.216,2189884.121,1312835.817,878479.982,1168040.075],[60588295.273,31459157.569,24540719760.222,48170857623.073,2408521.178,10307138.898,8693537.907,7719939.72,12003769.25,7252651.182,6186770.345,2345690.682,2236261.829,389818.092,1044196.188],[58643514.445,28862687.164,23641994655.656,46413276377.148,2056360.746,9372483.251,10145908.707,8206074.578,10735112.026,6516073.712,6424444.98,2322764.885,1635754.494,310890.846,917646.22],[64938705.157,33143405.069,26464752068.508,52088636825.315,2114898.448,10538876.099,9654627.403,9486898.138,12525744.518,6999978.948,7631909.008,2503530.66,1933241.133,501045.976,1047954.826],[57285277.885,29007120.249,23130186110.88,48782885553.265,2001114.067,9727609.259,9071268.19,7478166.12,10571095.372,6213067.523,6104294.878,2359219.445,1905289.489,723887.005,1130266.535],[57025462.246,27625798.106,22829841371.993,42717861572.652,2157946.893,9621412.678,9326317.339,8293987.229,11053228.873,5803760.263,5568131.975,2494666.261,1366844.15,578741.312,760425.273],[57203958.111,28487336.45,23139004543.95,47105512806.229,2310570.204,9158356.981,8834244.421,8413450.055,10176398.561,6677368.418,5820998.337,1916961.634,2018103.671,781853.606,1095652.222],[60345941.95,30814147.152,24392756965.126,50862301031.012,2247443.339,9332318.84,10681144.039,7270888.581,12186871.81,7002882.069,6087868.721,2075937.486,1318422.944,836840.696,1305323.426],[56678170.798,30403084.531,23218984503.354,45427171892.967,2129294.411,8488665.423,8768570.844,6888555.59,11642307.638,7130260.894,6195650.389,2753935.93,1749596.154,508729.557,422603.967],[56013092.639,28291046.002,22701840206.677,45843507404.586,1884961.974,8807529.911,9493819.035,7535735.716,11438830.5,6003898.797,5501263.941,2023005.962,1583241.428,655526.499,1085278.876],[55401089.174,29047127.081,22653522067.374,43768073402.403,2006566.139,8404643.873,8864415.399,7078336.682,11527783.854,6745151.562,5383722.922,2548940.064,1546230.908,476461.433,818836.339],[54493547.948,27699576.096,21988566948.277,45026166565.497,2212482.247,8779256.912,8588168.861,7214063.831,10652976.579,5408009.046,5602823.124,2266190.368,1691334.451,971793.273,1106449.256],[53017885.122,27551789.302,21887936279.543,42799022659.921,1484170.344,7996849.287,7928874.261,8056201.928,9482009.738,6249188.874,6757485.212,1952123.864,1611563.818,704226.936,795190.86],[55388275.632,29653079.781,22612266845.873,47013962530.271,1722263.855,9241497.016,8487346.088,6284088.892,11075895.969,7260960.618,5902396.489,1991194.865,1567319.501,677952.064,1177360.276],[49893204.863,25793824.012,20133820734.529,39164163272.69,2015569.837,8824842.11,6749209.903,6509759.001,9407546.497,6123382.103,5190237.86,1989608.612,1947483.904,334331.151,801233.885],[55022537.096,27591461.768,22257161942.2,43788694348.606,1688474.763,9278333.603,9105226.134,7359040.827,10404313.981,5867697.092,5714038.065,2087821.365,1991819.298,631873.201,893898.767],[50237506.015,25905571.975,20205017843.519,41707450200.667,2163258.824,8400098.354,7783058.354,5985518.509,9475863.794,5942683.808,5540623.73,1988677.725,1247358.87,723083.41,987280.637],[50616993.134,25928165.471,20406245858.699,41344417570.258,2104278.53,8440386.011,7859366.154,6284796.968,10020693.285,6002783.043,5210402.983,1871633.088,1195492.859,624227.91,1002932.302],[50989904.488,26041824.571,20608036557.411,40220605922.082,1833899.25,8702268.649,7930544.725,6481367.292,9846198.88,6235740.166,5456696.456,1911257.665,1379761.888,450711.461,761458.055],[50129506.862,26323027.932,20507490279.127,40734684110.871,1941177.336,7543000.867,8024199.833,6298100.894,9857341.498,5533503.423,6297616.047,1754116.115,1406450.286,430752.707,1043247.854],[50431900.77,26735407.043,20738996273.769,49261480829.568,1732695.698,7693091.421,7731878.283,6538828.325,10044917.199,5637640.516,5914365.071,2160004.406,1222525.759,552779.006,1203175.084],[48836670.375,25826118.42,20120082927.09,43400121148.199,1865228.161,7111212.086,7116403.03,6917708.677,10137856.529,4909455.228,5149745.957,2070254.735,1967627.619,664195.772,926982.58],[46537349.403,23570626.602,18860970195.091,40733796836.987,1325984.833,7567287.852,8172877.977,5900572.138,9419830.019,5228651.137,4200884.751,1818646.078,1479686.216,585784.123,837144.278],[46620858.288,23484598.701,18659182435.907,37788958737.956,2040451.133,7843523.551,7258763.765,5993521.138,9248213.434,4560603.888,5251769.825,2086632.499,1072922.761,336979.394,927476.9],[46825392.333,24900016.647,19155920688.946,42439543065.006,1663247.46,7258432.417,7036250.567,5967445.242,9893388.614,5406254.468,4789632.323,1942542.834,1255737.058,647599.219,964862.131],[43894747.532,22707924.943,17811351989.321,39774225249.585,1845841.032,6774354.19,6669343.154,5897284.213,8475940.33,4612017.392,4647866.67,1946842.566,1334730.554,847074.166,843453.266],[45375133.588,23882432.184,18642847415.109,37802910009.307,1371836.066,6873716.221,7076598.119,6170550.999,9486701.093,4848394.814,4798255.437,1709955.037,1660176.131,688949.672,689999.999],[44072254.682,23202515.096,18015540004.027,34251767317.284,1305032.265,7089530.426,7046804.744,5428372.151,9346278.217,5217735.353,4753548.868,1573520.02,1294704.066,548657.028,468071.545],[44665009.202,24503526.92,18428527978.367,39908705968.898,1379493.053,7331334.792,5958685.847,5491968.59,9251272.042,5029997.569,5442987.757,1814064.409,1326723.43,709644.675,928837.038],[43096583.078,22357832.957,17684827367.836,34829574319.008,1296890.99,6507157.458,6822773.081,6111928.592,9046162.721,5020574.259,4728499.35,1032599.251,1331524.862,430644.98,767827.535],[41609979.749,22721248.011,17205247425.447,36327065390.561,1138869.135,6536289.51,5960644.747,5252928.347,8279507.24,5423712.737,4509220.227,2063907.509,1234111.891,491131.581,719656.824],[43619769.712,22902769.686,17763226685.1,39580413293.468,1178389.059,7303224.785,6972397.023,5262989.16,7772361.467,4997168.77,5159403.356,1964665.527,1401469.083,654005.087,953696.396],[42517524.177,23138583.22,17693735556.158,37405306288.548,1386813.9,6142509.936,5809437.864,6040179.257,8706846.72,4677552.803,4852143.779,2609363.808,1252758.75,367080.99,672836.371],[42269250.571,22115073.395,17345488156.972,35811384445.233,1176458.76,6448096.444,7061957.917,5467664.055,8099681.383,5141106.747,4829751.391,1793815.851,1256614.532,284562.503,709540.989],[39350749.32,21602673.173,16373019175.038,36442131394.476,1240766.351,5703294.85,5724581.135,5079433.812,7175065.429,5301820.361,4398711.569,1779934.292,1617645.275,469065.147,860431.1],[42000924.757,22952348.976,17336348101.953,38820049773.702,1036819.689,6806802.982,6458573.348,4746379.762,7891339.719,4951212.745,5680473.764,1710211.468,1188714.003,524232.304,1006164.972],[41055463.64,21405175.954,16860106292.518,37516314661.431,1432097.566,6230114.859,6143632.141,5844443.121,8297380.037,4723333.732,4206599.775,1404862.29,1387260.526,475689.572,910050.023],[42186010.936,22519735.261,17376430166.338,37079935561.042,1587531.495,6111577.703,6542300.362,5424866.116,8722998.167,4394264.973,4672054.717,1801438.778,1542649.513,477437.204,908891.909],[40042606.062,21186467.295,16423240786.891,34483617932.478,1573316.609,5857782.949,6105153.025,5319886.184,7762852.039,4250484.027,4685758.032,1855256.834,1365043.204,461819.671,805253.487],[38905650.375,20435747.813,15976111463.055,31738552817.365,1379889.0,5956062.285,5348282.672,5785668.604,7073971.11,4378934.581,4650352.768,2000536.339,1004360.84,794160.119,533432.057],[40213394.963,21068739.657,16448518841.17,34033369652.967,1488356.106,6178282.818,6188314.715,5289701.667,7662108.91,4593293.675,4463106.792,1900331.167,1280983.379,470917.534,697998.201],[41119949.192,23095048.606,16980179271.903,36511061640.998,1641105.337,5999703.929,6166852.237,4217239.084,8778739.969,4969253.853,4451917.996,1855969.74,1570121.383,362199.52,1106846.145],[39212720.634,21295385.236,16193668604.312,31825503145.689,901947.121,6418299.595,5965820.369,4631268.312,8537701.479,4081729.957,4866832.776,1390626.919,1340113.163,490625.631,587755.311],[38388234.2,20718886.724,15636235510.232,32676281404.097,1650909.773,6281937.777,5279134.004,4457365.922,8226010.672,4070826.186,4369155.516,1583820.088,1357478.415,241798.469,869797.378],[37492231.609,20363170.629,15663520856.737,33938264206.39,1037370.566,5445276.962,5244899.293,5401514.159,7248390.642,4061476.765,4759575.462,1774183.522,1303777.369,366836.187,848930.684],[36841133.528,20199768.624,15405242456.804,33818906962.232,1295996.38,4853902.502,5331205.209,5160260.812,6737049.754,4746512.687,4594965.954,1308195.338,1300339.77,673480.968,839224.153],[36062383.29,20157123.799,15040920851.98,31572264895.261,1018071.174,5532646.084,5005265.091,4349277.142,7447898.885,4529058.901,4137628.93,1548176.069,1267035.572,538943.8,688381.642],[37822444.494,20571477.724,15548707111.873,34729471977.493,1393787.921,5549973.181,5859774.041,4447431.628,7255622.357,4512462.292,4641004.384,1520969.083,1358178.768,368340.192,914900.648],[35175920.247,19747317.779,14593782028.433,33165294095.313,904551.893,5447464.363,5144820.103,3931766.109,7202592.573,4456361.397,4062846.006,1685020.656,976191.762,459132.51,905172.875],[35637103.164,18914598.394,14547173126.478,31685055124.139,1500976.904,5217433.952,5836326.755,4167767.159,7294981.056,3746542.222,3497976.899,1663523.758,1361853.885,534550.493,815170.081],[37947534.178,21429879.233,15844087033.106,33343927666.554,1110634.061,5577973.448,5347680.85,4481366.586,7769361.628,5069582.313,4458810.468,1617453.718,1212514.798,736996.231,565160.077],[34269933.332,18108040.571,14053633663.479,31274945020.155,1347803.237,5325105.512,4960443.726,4528540.286,5930312.531,4755174.521,3588676.32,1907796.116,917921.958,275794.622,732364.502],[32114939.949,17133592.626,13241131427.429,27491301819.887,991679.034,4774741.258,5190001.49,4024925.541,5912069.716,3460820.508,4280592.799,1444825.585,949459.672,310032.102,775792.244],[33284610.547,18242093.222,13695847906.144,33256460427.48,999832.613,5564259.552,4633714.049,3844711.111,6110969.25,3828185.418,3820940.95,1546351.641,1343204.653,633586.775,958854.533],[33984377.591,18078379.428,13940155844.331,28493516315.649,1150904.268,5347101.235,5157457.137,4250535.523,6551378.105,4397386.702,3529713.429,1715827.638,1080389.982,313069.029,490614.544],[32875217.871,17276371.833,13428898878.06,30300610638.929,1007685.493,5280390.902,5397595.441,3913174.203,5982143.566,4093420.658,3750786.294,1137768.305,1170601.543,357532.795,784118.672],[34443242.34,18126370.455,14156996584.473,30603648843.074,1201173.9,4980831.675,5454584.405,4680281.904,6836364.585,3995790.182,3812696.692,1332632.727,959787.277,318090.649,871008.344],[48488736.316,26119042.911,20041753453.368,43802897979.594,1679109.391,6969391.372,7605206.01,6115986.631,9808722.485,5853544.16,5272490.869,1756320.551,1689338.997,729461.215,1009164.634],[63219093.708,34612996.933,26211117324.598,63098112960.493,1891819.243,9134241.695,9941369.312,7638666.525,12345730.558,7998193.484,6842011.983,3181145.483,1957779.811,788327.464,1499808.151],[60925927.433,34454217.184,25460040775.153,59677173981.419,1802117.785,8730305.97,8331214.421,7608072.074,11265600.483,7743916.477,7392871.498,3336314.584,2194266.695,913312.767,1607934.679],[61102667.84,33231246.101,25151002813.182,52238086594.606,2129431.593,9220481.266,9469163.132,7052345.748,12133063.659,6619829.669,7533662.095,2698422.331,2652611.433,676143.137,917513.776],[58676098.571,31207152.539,24108525117.99,56333654027.155,2190314.406,9083397.783,8610048.65,7585185.195,10297759.772,7114587.25,6237338.218,2787312.605,2137466.697,984246.268,1648441.73],[57450971.056,31152598.684,23519933081.294,49979463511.168,1978628.902,8981083.975,8912106.024,6426553.471,12429714.053,6524284.224,5713439.228,2353760.114,2068578.714,806942.967,1255879.383],[58162757.879,31499570.629,24154126336.735,54898638657.022,1706371.452,8595466.26,8753736.462,7607613.075,11750952.81,6392258.205,6900106.593,2433018.906,2204150.493,464963.185,1354120.435],[54314019.267,30263590.847,22602676423.95,49473192813.091,1870798.84,8007111.022,7137325.838,7035192.721,11511951.708,5783402.739,6513097.282,2604100.537,1979597.675,511378.073,1360062.832],[54177252.852,29995874.507,22757493916.827,53320236014.393,1584407.537,7087962.836,8230611.407,7278396.564,10370406.261,6097917.756,6902373.949,2309452.571,2023757.622,834523.48,1457442.869],[54356444.635,29362157.455,22493134551.57,49495133692.96,2083875.886,7754271.42,7827684.893,7328454.981,10830296.674,6472781.761,6262088.061,2078094.85,2008041.454,382070.043,1328784.611],[52999096.868,29991982.72,22165263028.351,47225581789.451,1770135.99,7164461.085,7923624.514,6148892.558,11065748.952,6873102.407,6001156.579,2570032.082,1641777.492,873932.597,966232.612],[48896980.077,27728416.778,20219864070.116,45986115830.324,1675231.907,7763268.374,6835961.269,4894101.75,10261115.457,6106085.443,5617974.807,2015698.364,1966962.372,850785.43,909794.906],[49408560.494,27877942.25,20733550329.075,45498119129.207,1527665.144,6488052.306,7444986.423,6069914.371,9951774.842,5433803.255,5751595.587,2766447.982,1944230.215,800226.102,1229864.267],[48125763.709,26152040.728,19714371071.208,42622107555.045,1518259.345,7849409.144,7145207.021,5460847.471,9817266.373,5949163.373,5076409.937,2176991.819,1812425.407,445474.933,874308.887],[46823385.524,24991501.069,19157054329.312,43644909833.708,1812486.378,7071411.947,7372434.483,5575551.646,8879224.487,4913741.436,5621882.839,1847013.863,1871764.7,610010.033,1247863.712],[47986198.722,25573203.47,19873265181.05,45680772165.081,1557851.751,6860152.091,7167484.981,6827506.429,8672491.254,5984248.673,5316625.296,2216658.676,1446605.212,551365.267,1385209.092],[43688658.331,24119314.038,18269456601.532,44995089377.817,1232236.922,5762234.452,6774898.503,5799974.416,7928281.349,5025898.539,5574788.578,2647066.515,1232513.697,608909.153,1101856.207],[43948127.799,24597124.713,18148619625.407,40822647311.951,1552467.568,7024087.259,5880655.881,4893792.379,9303700.512,5501474.443,4474704.221,2347644.41,1217671.293,561413.779,1190516.054],[44841832.654,25316860.809,18711497178.389,47486991128.661,1501151.134,6175644.699,6789712.026,5058463.986,8259748.741,5396345.407,5818307.351,1879662.266,2193906.272,771988.194,996902.578],[43302111.593,23882939.062,18014110281.838,38874428826.127,1411786.122,6529792.021,5774362.66,5703231.727,8639673.838,5603242.515,4509005.801,1956139.084,1424159.674,753323.692,997394.459],[42194021.494,24029778.719,17739665143.537,45220935325.0,888032.355,6411934.008,5763408.477,5100867.936,7677749.001,5401022.085,5028068.263,2184772.375,2121835.308,476056.45,1140275.237],[39505294.755,22221903.532,16383827183.888,37263803341.357,1230074.088,5841839.555,5974772.275,4236705.305,7356101.735,4351573.29,4918821.541,2267779.679,1808296.687,845233.21,674097.389],[40859308.033,23224587.293,17021290777.677,37440858462.436,1518068.704,5751934.373,5384955.191,4979762.472,7584131.449,4795647.293,5182336.285,2212746.986,1846574.498,670471.835,932678.946],[40063393.649,22332045.851,16720583871.66,39932700323.893,1093270.492,5526334.829,6399899.501,4711842.976,7408196.034,5102434.076,4719957.271,2069162.17,1272172.689,606424.839,1153698.774],[35954332.796,18994385.59,14622147012.794,30049578086.944,1305604.71,6120233.931,5469656.363,4064452.202,7276413.898,4123564.429,3615108.007,1537644.117,1061346.79,662213.601,718094.749],[36621211.072,20303452.859,15345966158.316,35549391126.897,1246466.36,4866575.224,5250143.729,4954572.899,6270704.404,4911081.943,4782833.35,1445626.035,1526735.076,427661.71,938810.34],[36271311.245,20540143.974,15079512542.869,36561582144.762,1382700.661,5057214.381,5206981.156,4084271.074,6599193.858,4542065.143,4415770.408,1951180.438,1413377.135,446578.411,1171978.58],[33930484.063,18065230.573,13951154103.809,29318837413.802,1071640.308,5552525.621,5191722.187,4049365.374,6616302.446,4654726.543,3110647.243,1291833.903,1254252.544,392557.883,744910.011],[35815432.355,20590057.431,15056747595.97,38497052946.34,1002915.611,5049062.857,4803417.746,4369978.71,7242872.734,4247765.066,4461308.578,1849306.756,1181714.454,485056.91,1122032.933],[34478902.267,18710285.146,14382643783.865,30541080988.287,1045708.744,4517522.411,5579886.692,4625499.275,6722010.459,3777339.159,3938189.089,1710748.681,1427046.284,457221.556,677729.918],[33579980.708,19221535.919,14079565069.944,30561236314.031,979147.492,4783986.039,4722529.6,3872781.659,7056541.441,4125630.111,3892381.621,1393047.51,1529272.905,426183.826,798478.506],[33010115.19,19061883.825,13951019712.362,35274442182.69,1000481.044,4138262.792,4867067.908,3942419.621,6022546.15,4099805.946,3800854.418,1998888.983,1341096.37,592565.763,1206126.196],[31015888.336,17530786.289,12840086168.472,27822900008.279,887784.86,4793321.498,4683101.358,3120894.33,6015953.503,3407639.145,4355464.908,1528753.603,909085.544,562725.575,751164.01],[31066680.083,17774729.277,13089812480.338,29473035492.143,826012.179,3985225.691,4667163.069,3813549.867,5739638.322,3846862.737,4010806.313,1893834.318,1042675.393,561082.998,679829.197],[31629141.559,17516535.167,13015876586.716,27171931051.199,872435.123,5239410.152,4324381.567,3676379.55,6198703.777,4014244.176,3478961.724,1536608.556,1447226.36,313150.052,527640.522],[29397939.121,15769021.461,12209742171.907,28903951754.013,766744.5,4069284.08,5171662.461,3621226.62,4863707.482,4225200.79,3661953.369,807701.886,996936.618,488190.408,725330.908],[27999094.737,15553646.491,11573299629.47,27631068287.291,958331.792,4305734.065,3842380.688,3339001.701,5174677.894,3172175.836,3809293.64,1166193.076,1116945.428,194321.485,920039.131],[28853170.355,16324219.127,12033954958.316,27106426363.872,1158647.453,4053119.392,3893757.602,3423426.78,5638520.465,3865790.674,3378241.906,1085135.646,1082967.939,389806.418,883756.08],[27957923.54,15839970.632,11713948831.851,25826861864.402,941563.218,3525124.283,4367761.251,3283504.155,5915178.488,3061978.461,3386295.037,1409611.187,917555.745,461747.916,687603.8],[27850524.489,15865397.111,11701299697.95,25069309695.215,945996.994,3359911.469,4414427.754,3264791.161,5623930.1,3774460.902,3417714.672,1183417.845,999613.8,295869.202,570390.59],[25031657.441,14326402.247,10426767581.477,23725895362.715,787748.02,3645125.907,3657681.796,2614699.47,4457401.511,3535530.775,3229212.635,1125604.303,911822.508,427340.942,639489.573],[25668986.874,14272240.569,10570826476.165,23630501872.13,818450.927,4195005.366,3590874.39,2792415.621,5121166.374,2775291.394,3317858.505,1223758.734,787368.059,551396.596,495400.906],[26747987.229,14795359.653,11217415364.538,25021990371.969,839443.913,3696271.373,3734894.617,3682017.674,4738393.244,3148659.909,3179477.67,1439121.779,1357608.584,262181.204,669917.263],[25944499.694,13689365.897,10534597052.923,24329421242.308,1131317.784,4295274.816,3584106.11,3244435.088,4532177.869,3140711.385,2839020.559,1167224.378,886445.786,244113.124,879672.795],[23730702.192,13256250.222,9976511153.074,21829090369.877,420023.275,3294356.663,3650545.238,3109526.794,4711956.369,2610881.926,2823256.924,1252379.97,927246.826,398580.552,531947.655],[24369752.041,13409343.266,10240890057.228,26415463870.047,885444.576,3018470.135,3398496.125,3657997.939,4545887.3,2363177.89,2922257.923,1303688.807,867228.318,350730.599,1056372.429],[22864328.123,13686369.337,9705298682.813,25882133128.03,606380.808,3126379.664,3147265.42,2297932.895,4413688.811,2745037.89,3231498.863,1061541.576,902814.747,391978.043,939809.406],[24369926.656,13708887.08,10111387015.855,21959509795.81,875491.05,3420479.397,3402119.385,2962949.743,4585583.977,3288369.787,2985845.36,1004428.057,873417.957,419317.41,551924.533],[23221031.734,13351485.941,9680402511.21,23121643436.007,705580.6,3598604.831,2927396.919,2637963.444,4867676.921,2514174.33,2908207.045,924487.503,1028353.873,254502.19,854084.08],[23500885.011,13243919.919,9814347832.482,21768208550.631,919431.598,3177439.286,3248653.743,2911440.466,4365784.01,2877321.208,2957689.698,1036294.222,1147733.65,330554.674,528542.458],[21004980.263,12553649.558,8853043355.149,19628436978.009,756979.867,2923810.926,2456452.03,2314087.882,4528829.922,2369346.074,2748584.754,964846.968,1091513.627,445084.15,405444.064],[20984194.652,12269268.452,8923971003.809,20752578910.988,377297.04,2716512.23,3055325.365,2565791.565,4642210.405,2413261.429,2262436.562,1076410.029,983018.103,199908.259,692023.664],[20476961.225,11516948.943,8410839480.008,20188453007.922,664402.463,3586771.647,2586888.271,2121949.901,3516138.552,2634889.667,2487706.875,1110658.597,831235.891,295428.932,640890.428],[21100273.582,12194239.248,8871520710.051,23263971744.308,808445.057,2901521.918,2501957.02,2694110.339,4123179.174,3014485.498,2142899.903,862611.899,982601.088,373453.498,695008.187],[21686647.497,13405547.481,9400062292.927,23871134847.933,449297.411,2377981.961,2985208.778,2468611.866,4455010.948,3261964.018,2827097.968,1170096.142,743588.403,218121.934,729668.066],[20349013.735,11678952.985,8530493920.588,20788009104.492,353129.712,3317611.274,2457082.888,2542236.877,3938123.016,2929187.939,2317701.299,792392.843,765384.067,369963.936,566199.885],[20083186.385,11497176.548,8476198080.953,19734183351.12,596634.677,2275581.415,3316885.382,2396908.363,3768920.461,2204156.513,2545555.526,1212233.142,921305.93,254082.639,590922.337],[18928669.626,11334144.22,8085473064.573,19096990158.194,583418.735,2560478.148,1954795.481,2495833.042,3699912.768,2277899.283,2765544.583,975824.223,777748.176,241720.415,595494.77],[18771956.487,10512653.12,8003226674.128,19850338333.426,328436.999,2201556.536,3256406.493,2472903.339,3560946.048,1950561.254,2374683.184,855672.975,756696.379,220804.876,793288.404],[17200588.131,10017641.685,7294643830.823,18055141205.233,468357.886,2197000.163,2480957.261,2036631.135,3050547.02,1690571.815,2722187.366,1129320.846,721994.312,207433.169,495587.157],[17643033.607,10342927.23,7499411699.967,17696113501.843,317639.307,2332264.547,2759002.757,1891199.766,3234325.832,2338038.273,2298303.114,1209678.631,450447.033,135656.743,676477.603],[17932875.944,10474648.911,7542922959.055,18901661740.964,497128.274,2579891.955,2379396.56,2001810.245,3855374.787,2083583.933,2269144.367,1040666.276,391445.833,235714.626,598719.091],[17297507.0,10184406.526,7260431499.342,19205782997.82,407097.947,2874677.591,1813216.637,2018108.299,3073045.134,2172896.205,2365114.069,898881.711,768210.842,161859.464,744399.1],[17580986.169,10718438.229,7539045623.043,18753840910.135,466469.413,2147437.072,2277776.723,1970864.733,3746979.419,2334328.062,2195036.199,757310.976,841951.889,265479.662,577352.022],[16737591.614,9446190.707,7141918261.514,17446083788.954,254805.665,2019441.74,2675998.414,2341155.087,3071037.243,1998910.402,2129547.892,747118.035,741409.003,286386.384,471781.747],[16433251.706,9236828.976,6853062819.488,17677576576.076,680872.214,1976840.421,2597899.074,1940811.021,2883100.906,1858956.139,1786828.832,941794.588,907790.769,152037.78,706319.962],[15336739.654,8909955.681,6499869603.472,12892092559.837,348934.975,1924025.45,2290636.746,1863186.803,3227615.565,1780231.007,1779780.204,1175463.259,589040.242,227170.27,130655.133],[14614248.006,8416971.854,6249909609.492,17396341159.737,349934.021,1653817.641,2211925.168,1981599.322,2830187.451,1399197.548,1761495.263,593630.295,829682.376,444411.766,558367.156],[14225207.735,7615990.75,5894099366.465,12402409418.916,382648.563,1791964.87,2629925.245,1804678.307,2806116.931,1617832.49,1585736.803,547422.998,592473.127,196035.799,270372.602],[13650743.013,8344273.833,5884973719.847,14835213130.031,223028.536,1616595.185,2140800.493,1326044.966,2715820.981,1600732.424,2026960.587,645260.665,657054.485,247926.838,450517.853],[14753544.279,8285218.338,6162550370.13,13143855299.732,417177.986,1842857.884,2457249.636,1751040.435,2634339.117,1838187.073,1752288.378,765802.271,809827.077,184224.011,300550.413],[13532534.873,8116596.138,5849667339.976,12356665725.49,282385.925,1537123.599,1936772.316,1659656.895,2936133.19,1768460.392,2133501.812,400856.532,475786.869,148180.531,253676.812],[14199223.048,8305101.791,5970663651.922,16249752128.627,435504.053,1935389.853,2188898.289,1334329.063,2724298.765,1608551.898,1814208.758,778179.508,505381.709,212818.561,661662.592],[12444005.022,7221835.965,5202423689.564,11916334383.476,386423.225,1952212.922,1507167.203,1376365.707,2488595.615,1444645.509,1508004.671,763990.865,489195.598,101558.993,425844.713],[12344463.227,7732663.186,5411948460.161,12092637221.906,215814.098,1322501.728,1680243.129,1393241.086,2641037.279,1798879.909,1808477.586,364063.404,637866.673,171095.619,311242.715],[12628064.588,7644776.747,5378308294.269,11284635407.093,366887.572,1722584.505,1561928.555,1331887.21,2514362.567,1855538.764,1642564.316,640645.741,624944.671,170051.359,196669.329],[12885617.902,7672742.496,5515884571.909,13245376649.79,181926.58,1938042.381,1597233.094,1495673.351,2583426.776,1601175.587,1589022.749,811682.243,385930.252,215588.931,485915.957],[12768860.907,7623190.985,5391243075.369,13037189081.952,334055.227,1876257.914,1615373.439,1319983.342,2799317.782,1682317.586,1344095.498,684774.905,535025.528,310849.12,266810.564],[13028505.63,7660710.033,5529586552.195,13653184143.061,319037.11,1730547.73,1960250.113,1357960.645,2702472.334,1548648.241,1676747.582,560164.94,566987.344,104666.434,501023.157],[11569333.863,6798638.513,4955931045.325,11075399952.147,322016.16,1274135.531,1589700.67,1584842.988,2172688.405,1687222.71,1171157.676,688128.885,567734.013,149487.553,362219.271],[12342248.088,7210313.869,5202881444.07,12650687336.745,450390.94,1688215.025,1589572.59,1403755.665,2448039.228,1389166.056,1533298.965,627249.884,547514.25,292195.464,372850.021],[12075897.381,7042813.379,5183647143.956,11020335540.917,203248.76,1614795.901,1520070.613,1694968.73,1898824.539,1681379.936,2037557.678,692749.428,348972.537,86876.112,296453.148],[11275002.9,6473285.914,4752670037.26,10986237626.539,406384.945,1333972.378,1660046.96,1401312.702,1867910.703,1340933.372,1612436.89,503775.847,703771.802,124485.531,319971.771],[10291320.658,5930093.155,4327307784.948,11816378385.091,329191.341,1364229.147,1411079.72,1256727.295,1677601.249,1495014.076,1108650.795,388395.895,537358.651,311788.052,411284.437],[10008122.631,6345194.61,4338662081.976,9292714246.945,202970.503,1288912.54,1134227.089,1036817.888,2176123.797,1550862.818,1252030.439,765056.341,280762.966,108838.872,211519.376],[9715245.291,6173613.413,4215224382.184,9503828583.537,221912.384,1036130.077,1447008.421,836580.996,2287469.433,1183955.077,1436633.291,537317.873,241776.525,177390.434,309070.781],[9000854.674,5292050.237,3753135225.343,8665081644.538,274219.908,1452166.492,1173223.264,809194.774,1676930.705,990634.296,1047361.696,535694.528,609568.047,204589.138,227271.826],[9327298.688,5795760.057,4035486398.186,10104807415.176,122312.969,1074761.88,1467205.449,867258.333,2076395.576,1402324.135,936288.04,439088.438,356686.576,158960.11,426017.183],[8844130.308,5485246.114,3806262385.156,10158197129.391,91167.965,993929.984,1512102.104,761684.141,1962814.596,1039147.958,1150620.619,464214.685,352008.329,216558.207,299881.72],[8338963.444,5018812.211,3615089164.796,8553946486.603,135232.447,831711.898,1390238.118,962968.77,1915702.431,870769.48,1061842.49,472815.871,424965.631,0.0,272716.309],[8806164.853,5619702.812,3837232675.353,9484003062.813,133298.956,933687.322,1241196.553,878279.211,1730247.015,1224565.885,1265268.343,492485.001,366793.0,207059.284,333284.284],[8461179.799,5500963.056,3666865068.31,8293115745.804,172325.631,987332.038,1218697.334,581861.74,1788342.949,1456222.353,973772.353,516654.73,342892.861,169016.839,254060.971],[8298552.527,5101091.207,3553065993.837,9340144494.843,226843.313,1128875.147,1024786.766,816956.094,1867417.122,852583.757,1115561.367,467507.327,274755.646,197054.601,326211.386],[7667587.395,4848946.458,3379284087.142,12169178786.829,120608.272,588390.807,1249697.988,859943.87,1643293.955,698392.617,880643.358,528209.728,569939.416,154075.765,374391.618],[7506899.556,4495734.413,3179267305.078,7432231402.725,221297.635,950584.893,1125754.698,713527.917,1442977.503,1161746.213,886954.594,352565.348,321947.95,85260.052,244282.753],[7857671.552,5102467.082,3443655515.129,8276852851.709,180521.6,902041.886,732186.767,940454.217,1948370.081,1219491.762,712832.494,449361.927,339501.979,207722.528,225186.311],[7478277.299,4607593.224,3236214224.797,7672983904.187,198008.352,977033.648,813389.499,882252.576,1572644.946,780052.71,1060280.897,482214.861,293101.096,251927.444,167371.269],[7877925.56,4369325.715,3327354763.154,7420655443.954,159259.484,913705.33,1315910.208,1119724.823,1306709.548,1113125.967,1039850.372,395709.098,179777.799,69687.16,264465.771],[7365324.412,4736197.893,3215829475.192,10279190483.874,103083.647,964426.273,698285.428,863331.171,1464899.797,998601.962,974335.647,563758.985,387930.471,127822.355,218848.676],[7542668.092,4665767.563,3199404512.368,8507360802.914,94183.95,1063572.382,1087242.054,631902.143,1348025.62,1017545.319,1276717.556,238741.326,412521.981,64791.311,307424.449],[6148862.888,3449231.819,2612707902.331,6525590220.975,176092.515,597162.699,1058355.862,868019.993,1073294.881,574459.093,761131.649,315369.716,455672.866,77099.457,192204.157],[7110541.771,4360817.876,3050564909.228,6685659569.558,183431.983,944839.434,863783.193,757669.286,1626618.794,1098310.123,679711.895,350262.923,302723.318,144653.244,158537.58],[6131159.997,3478524.87,2631540177.473,7218522817.551,61199.764,751090.297,898296.064,942049.001,1283641.021,591783.337,637205.129,217589.306,433402.694,155799.542,159103.842],[6017325.318,3785201.923,2678961148.594,6658180723.136,87946.116,488644.144,782654.955,872878.181,1092001.435,778930.245,882676.088,397349.039,280687.128,179607.799,173950.189],[5920202.381,3526859.12,2559372424.719,6033631350.73,74995.914,765344.083,799180.703,753822.562,915892.126,789891.056,750089.944,358147.213,406730.779,183815.595,122292.407],[5197386.499,3289108.583,2310583500.842,6401796357.778,0.0,389378.438,1010248.285,508651.193,819420.747,800767.561,682084.511,221131.49,357738.777,111223.298,296742.199],[5083909.366,3255387.413,2317307286.0,4705849938.397,0.0,272387.996,751223.372,804910.586,1126835.11,723418.8,716386.189,237192.129,338351.869,84461.535,28741.78],[5229307.8,3417039.754,2323259452.634,6550415425.1,63375.779,466866.115,696456.093,585570.059,1128630.325,690323.11,789175.132,425632.098,92696.772,108749.409,181832.909],[4686199.772,3200344.467,2080833875.715,5016526674.792,86869.928,456261.127,566254.383,376469.867,1057433.827,804528.181,571206.717,376796.176,116661.542,178228.519,95489.507],[4735343.426,2950133.398,2114007332.144,4601361607.761,32434.099,423228.08,638632.389,690915.46,1005388.183,433385.252,730532.227,339540.024,313546.859,23845.361,103895.492],[4943893.79,3406491.23,2213603670.222,6730389479.689,52157.707,547716.859,395513.453,542014.54,1005392.787,826916.751,653575.057,290310.249,285559.627,28670.879,316065.881],[4847038.518,3057785.14,2139623025.497,4564885261.942,127032.831,414086.149,439831.569,808302.829,1019147.737,762343.148,727732.02,213704.907,156759.638,58758.157,119339.533],[4160995.147,2582048.64,1800421023.428,3907327562.362,114950.76,424936.533,619818.13,419241.084,775076.263,537229.757,614893.797,268562.466,218066.868,73666.537,94552.952],[4211884.827,2718936.776,1842873994.664,4237957931.396,56499.33,660333.809,289284.581,486830.331,891331.972,613238.444,577577.363,189045.976,206510.075,102328.109,138904.837],[3597479.858,2198250.855,1557208144.209,3821990011.95,27130.875,434596.763,599609.279,337892.086,650902.43,418651.156,420521.439,222520.962,281176.03,68165.14,136313.698],[3193459.628,1886208.894,1370578248.369,3959285970.854,30087.278,358212.932,519309.59,399640.934,554221.186,376431.331,451006.776,97749.97,153131.705,95690.583,157977.343],[3390141.794,2073248.534,1433318986.205,4214394734.302,43718.926,613688.197,300529.469,358956.668,795331.454,283422.623,508307.548,61770.656,177122.635,0.0,247293.619],[3418175.261,2239564.806,1522529790.246,3607278211.957,0.0,349926.651,546699.239,281984.565,824117.885,555855.236,231085.615,196515.467,148758.857,184523.465,98708.282],[2991678.457,2185562.538,1357097645.097,4473501407.883,38783.69,277484.547,245703.473,244144.209,765524.058,331176.254,273927.932,321510.668,252252.341,63590.049,177581.236],[3056996.966,1925026.994,1329159122.116,3079149267.85,65061.983,403820.315,294938.55,368149.124,549351.169,402004.818,482712.842,256189.148,65329.801,60303.838,109135.377],[3219325.258,1994350.626,1387535868.091,3576255985.874,219912.238,188949.187,440154.281,375958.926,605145.864,399883.879,430857.804,196602.752,120127.336,99089.643,142643.349],[3031393.99,2016890.716,1357995271.35,2723176337.478,0.0,250865.998,422825.82,340811.455,819869.834,574972.54,305217.611,78996.563,152360.094,23693.395,61780.679],[2866028.3,2012256.804,1277764032.724,5714315591.164,89193.469,266338.116,256816.926,241422.986,395012.717,418168.802,592350.129,160479.663,173383.715,105932.006,166929.772],[2445409.25,1414119.021,1022964930.893,2425665712.127,0.0,414560.713,386070.737,230658.779,650409.479,208874.175,237660.582,63407.217,185752.269,0.0,68015.299],[2346294.923,1610084.342,1052514586.445,3134036414.229,0.0,235827.249,338868.919,161514.414,654706.429,150497.648,341647.56,132867.903,103201.564,67425.546,159737.693],[2282043.576,1513385.102,1016300944.09,2243787789.203,48707.98,186584.327,307130.538,226235.628,469791.561,196436.653,447952.2,261058.456,75998.927,29511.122,32636.184],[1822038.258,1401490.939,850150546.297,1753640409.139,0.0,81578.439,259659.413,79309.467,582540.167,242081.887,367066.373,59217.469,91384.496,59200.548,0.0],[1903582.96,1214243.848,843645883.647,2233546715.631,25645.5,170643.635,310218.51,182831.467,331322.369,207544.474,255313.865,126555.235,167134.885,65384.512,60988.508],[3084908.609,1628448.544,1242711672.12,3709668369.718,134774.901,615638.279,393405.568,312641.318,533971.567,176341.103,483019.201,109305.483,103744.787,27594.201,194472.201],[3500741.479,2072897.583,1512680994.426,3404730374.653,62582.368,364653.009,532420.256,468188.263,521170.467,569800.218,358425.127,200988.859,282101.277,87455.198,52956.438],[2326587.607,1487247.175,1017817412.236,2289151544.041,40933.186,180457.747,402393.216,215556.283,327779.227,368265.674,551797.898,100798.387,29332.563,50204.151,59069.275],[3247984.49,2055710.914,1444766556.01,2685988476.346,57903.247,261096.201,426069.044,447205.083,681462.345,531629.438,493541.513,202820.432,114945.39,0.0,31311.795],[2335315.948,1577418.728,1058745980.459,2019812458.303,0.0,174764.292,376937.733,206195.194,666893.602,421578.78,254376.022,116381.196,31124.085,31330.093,55734.951],[1866461.602,1104023.258,840972143.185,1722204749.499,0.0,160399.186,251020.343,351018.816,401197.042,359753.926,80700.477,160327.589,43361.058,31789.083,26894.083],[1412035.363,735277.501,611323940.827,793988232.462,0.0,167398.791,235153.665,274205.406,451180.77,219121.646,64975.085,0.0,0.0,0.0,0.0],[1486808.206,696742.298,611063820.353,1018079217.561,51230.215,190788.971,217314.437,330732.285,321440.458,130456.506,110323.207,73876.877,33382.078,27263.171,0.0],[1394199.775,872187.274,601936645.037,1254146368.393,0.0,183768.755,218133.83,120109.917,209795.276,263280.037,206380.792,111337.812,41800.522,0.0,39592.835],[1511578.151,970174.989,707397078.211,1763638775.091,0.0,31124.085,246171.598,264107.479,325012.937,182217.462,244947.551,25227.879,100871.466,0.0,91897.693],[924180.839,713364.163,423934629.88,1475675680.633,0.0,93454.986,61377.964,55983.726,174305.757,117980.157,180401.154,102593.723,73734.247,0.0,64349.124],[946120.984,723345.201,444933614.13,1096687602.704,0.0,52728.071,74082.828,95964.884,143435.579,203058.437,132255.32,93297.414,126451.683,24846.768,0.0],[765589.293,333400.748,302392707.328,587235589.434,0.0,159203.289,172891.516,100093.741,125216.434,40933.186,74692.959,0.0,92558.168,0.0,0.0],[448295.41,177690.687,178359844.939,268190444.737,28827.962,89574.133,58144.543,94058.085,73285.125,25960.954,57345.844,0.0,21098.764,0.0,0.0],[237644.64,182347.977,108240028.699,314425564.075,0.0,21657.579,33639.084,0.0,83196.289,24832.386,45934.956,0.0,0.0,0.0,28384.345],[360199.979,220352.138,148780179.839,454386116.932,0.0,68265.599,50483.478,21098.764,46787.091,40933.186,55786.702,0.0,0.0,76845.16,0.0],[302388.413,112230.442,97851344.957,183261848.804,0.0,117218.091,72939.881,0.0,0.0,63726.362,20572.314,0.0,27931.765,0.0,0.0],[389898.621,171667.722,160849916.48,207163833.163,0.0,82527.818,24846.768,110856.313,93017.771,49908.171,28741.78,0.0,0.0,0.0,0.0],[43718.926,43718.926,22296652.222,42625952.778,0.0,0.0,0.0,0.0,0.0,43718.926,0.0,0.0,0.0,0.0,0.0],[120489.952,50979.726,52869908.427,74738658.193,0.0,0.0,0.0,69510.226,19649.633,0.0,31330.093,0.0,0.0,0.0,0.0],[80923.364,30087.278,25874713.924,26446372.214,0.0,50836.085,0.0,0.0,30087.278,0.0,0.0,0.0,0.0,0.0,0.0],[98865.03,65317.358,41128460.162,71994943.785,0.0,33547.672,0.0,0.0,0.0,30209.412,35107.946,0.0,0.0,0.0,0.0],[53025.958,23693.395,20971397.938,33647364.089,0.0,0.0,29332.563,0.0,0.0,0.0,23693.395,0.0,0.0,0.0,0.0],[39592.835,39592.835,20192345.63,26923127.506,0.0,0.0,0.0,0.0,39592.835,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[115535.688,115535.688,58923200.833,133900873.573,0.0,0.0,0.0,0.0,0.0,0.0,115535.688,0.0,0.0,0.0,0.0],[51230.215,0.0,23309747.664,23309747.664,0.0,0.0,0.0,51230.215,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[39511.154,0.0,19716065.681,19716065.681,0.0,0.0,0.0,39511.154,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[25960.954,25960.954,13240086.659,14486212.462,0.0,0.0,0.0,0.0,25960.954,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[23798.171,23798.171,12137067.394,35649660.7,0.0,0.0,0.0,0.0,0.0,0.0,23798.171,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]],"new":[[12448193.38,6159598.957,5122900434.517,9789551074.99,169505.593,2092157.91,2109789.939,1917140.981,2314445.853,928959.185,1757308.099,445090.974,388292.024,168722.448,156780.374],[11983542.011,6584133.493,4927081813.701,9427319973.94,383968.952,2143881.725,1495872.21,1375685.631,2031368.773,1977857.216,1265059.851,676515.052,377931.858,107967.034,147433.708],[13030315.114,7471843.968,5471153621.386,11419416762.439,264911.885,1776382.752,2005983.45,1511193.058,2374318.391,1973087.592,1629096.92,662462.868,399978.349,266163.156,166736.693],[11678742.632,6149153.047,4836172218.082,9032860686.461,455731.474,1442979.024,1926257.077,1704622.01,2200785.756,1777589.251,1225118.514,411364.044,254214.027,55819.784,224261.671],[10721233.242,5813307.286,4385049351.86,8610992991.872,254843.164,1774139.374,1520429.014,1358514.404,2266733.652,1166279.832,963909.432,692088.202,393904.096,165347.797,165044.275],[11709129.194,5773537.859,4758513586.487,9397402800.022,233057.855,1962970.069,2018711.884,1720851.526,2707412.51,803922.075,841791.498,385177.771,546052.619,337302.863,151878.524],[11656051.439,6949516.219,5019951013.062,10217703097.907,214579.417,1314830.701,1760782.77,1416342.332,2491668.066,1692900.403,1489400.629,699699.948,174994.706,290863.395,109989.072],[10118012.473,5370629.872,4198436965.008,8227593010.096,310313.621,1403273.575,1530315.952,1503479.453,2161484.39,976968.699,1246199.486,238417.961,415963.282,170612.18,160983.873],[10274180.77,5631869.142,4246132283.501,8115026031.935,86873.758,1805452.473,1746217.793,1003767.604,1878241.704,1114666.795,1620428.889,487902.458,229214.389,254575.797,46839.11],[10983815.583,6117578.003,4471643941.943,9000502245.29,483238.715,1826232.725,1357760.165,1199005.976,2000559.057,1516941.623,1387010.788,383813.317,661422.815,64077.798,103752.606],[9743560.62,5617300.864,4120283984.32,8583403420.231,261049.289,1286252.907,1345612.258,1233345.302,1563204.007,1391660.089,1612948.292,393127.316,320921.31,121607.396,213832.454],[11114848.969,6070057.786,4730608933.704,9937795508.008,92608.67,1296085.961,2027987.417,1628109.134,1743212.998,1348811.616,1560040.55,444933.083,466421.027,275160.911,231477.601],[10637872.35,6309309.148,4562780053.423,9943836175.173,212865.75,1176821.945,1612141.437,1326734.07,1706312.942,1711351.674,1666199.595,575933.644,361556.474,109476.689,178478.131],[11655110.159,6662912.761,4859578015.05,9061652678.278,442876.415,1560316.596,1873385.124,1115619.264,2734979.739,1471611.369,1029548.419,679697.349,496076.134,250999.752,0.0],[10848825.411,5195890.268,4387437262.972,8061995840.229,436383.853,1711150.317,1630591.325,1874809.649,2064019.991,985391.396,1168475.106,370141.44,442195.194,45769.559,119897.582],[9673622.415,5781383.037,4088429844.517,8575411220.045,0.0,1501459.425,1692204.294,698575.658,1806551.587,1307929.079,1406111.504,260532.98,720791.028,166845.335,112621.523],[9380657.509,5538393.368,3884071331.003,7894223549.345,367465.682,1522281.906,1167701.482,784815.071,2168686.018,1222393.509,961528.881,493308.081,352594.258,234561.622,105320.998],[9453059.599,4807807.39,3804301396.105,6759789520.36,380674.792,1552584.018,1756859.967,955133.433,1490463.953,1278066.889,1085103.298,793953.735,51998.415,108221.1,0.0],[10050843.989,5691659.414,4212548566.719,8260350448.554,207847.144,1596646.17,1289080.795,1265610.467,1752214.925,1782931.426,1110324.802,325260.096,354733.978,159572.391,206621.796],[9841552.434,5423117.112,4054311667.381,8499488713.03,261469.695,1635177.997,1418987.931,1102799.699,1543435.657,1110260.018,1633864.176,444766.922,399896.55,113343.495,177550.295],[10612446.325,5500628.143,4351765969.973,8269993901.088,411749.92,1469270.863,1856082.461,1374714.939,1986663.677,1145770.889,1166736.326,508116.101,441889.871,145342.315,106108.965],[9383721.789,5745240.956,4018788611.282,7994330326.005,360311.766,987792.704,1145885.652,1144490.71,1848876.219,1000323.011,1944267.075,405435.26,270912.424,217897.369,57529.598],[10049544.633,6019696.88,4295287771.039,10604116955.484,232468.36,1419931.979,1088042.136,1289405.277,1752160.507,1335521.932,1650766.221,612697.944,482560.405,0.0,185989.871],[8475739.714,4818288.006,3610311481.473,7874205067.504,236072.106,732282.508,1583812.658,1105284.434,1447314.242,1311145.121,867240.969,497101.95,465422.817,57523.71,172539.198],[9368409.739,4695541.202,3811230410.722,7646359632.971,158170.537,1497298.722,1927410.731,1089988.546,1451358.068,1042014.895,1182191.399,543748.341,103298.96,165267.758,207661.781],[9392677.015,5346775.718,3998326077.877,8385837094.142,105774.644,1251076.967,1365305.084,1323744.602,1787106.708,1248308.444,1215642.1,571677.384,215763.716,46839.11,261438.255],[8837061.132,5341565.98,3800245434.13,9301575078.253,107462.219,1253531.299,1039167.839,1095333.796,1810636.332,1208138.069,1143414.823,445973.377,289844.108,220368.419,223190.852],[9634758.635,5678457.655,4121679358.047,9918319117.967,315791.036,1290939.88,922795.959,1426774.104,2079938.894,1543589.098,1137279.717,445859.107,119225.317,0.0,352565.523],[9020670.635,5033800.317,3833796506.372,7610791369.235,244982.516,1011192.497,1382874.209,1347821.097,1359221.462,1375495.791,1253871.999,661116.311,248972.307,0.0,135122.446],[8767117.33,5056586.334,3653658163.692,7393026405.464,270595.811,1495459.205,833752.16,1110723.819,2026916.698,944189.806,1081672.644,287753.017,546089.044,57529.598,112435.528],[7457227.202,4564058.408,3243821451.815,6842093891.364,58324.978,1075092.264,541817.973,1217933.579,1290036.287,1245629.062,923618.671,488094.115,469668.295,0.0,147011.978],[8127072.851,4340342.721,3268721958.521,6524383238.42,528397.409,1224581.89,1025206.956,1008543.875,1618514.489,809357.196,820451.266,455352.593,423437.883,49642.056,163587.239],[8053813.827,4716264.625,3395344328.703,6572068983.346,295628.869,1046910.305,1025030.371,969979.657,1320549.904,1326428.874,1396842.15,382715.332,118188.348,64077.798,107462.219],[9837181.316,5367264.373,4090254735.607,8791027231.044,270123.869,1455385.574,1537786.967,1206620.533,1885821.945,1108402.294,928804.34,905943.869,324453.584,57529.598,156308.744],[7710471.635,4331106.105,3188472761.42,6328514228.643,204071.114,1287095.517,949693.545,938505.355,1583481.56,761121.854,1017813.82,391291.806,407251.831,57523.71,112621.523],[7805412.436,4295601.979,3300698228.849,7157096770.122,177273.065,863900.142,1498301.076,970336.175,1165293.899,905553.045,823067.516,743112.015,383911.971,166845.335,107818.199],[7766608.916,4513690.636,3309228581.267,7031584366.903,227905.336,895798.052,1113531.577,1015683.314,1402884.916,1159320.373,831325.974,380076.658,545244.636,91539.119,103298.96],[7897874.851,4995612.548,3327694197.439,6290429627.452,304662.016,1223565.577,772425.557,601609.153,1744342.671,1175400.809,1337469.956,261318.882,366163.321,110916.908,0.0],[8110396.808,4768506.701,3446097466.119,6652165339.94,440019.324,623132.314,1150986.825,1127751.645,1896765.73,903643.68,1126717.855,331028.806,292495.518,106392.668,111462.444],[8066904.207,4600536.284,3404126637.153,7560018874.53,175045.101,1281519.42,1037258.083,972545.319,1584108.749,812918.105,1265912.658,408482.246,299010.089,0.0,230104.438],[7897054.877,4522233.795,3273087143.647,11330680611.106,354792.357,1088507.288,1411258.685,520262.752,1467309.097,945373.056,1083651.648,564968.185,196350.447,57529.598,207051.764],[8028613.957,5032317.089,3467383912.053,7073367253.995,328141.76,909934.435,960000.63,798220.043,1964334.402,1075117.44,786776.909,451429.59,521257.87,233400.878,0.0],[7699084.758,4932610.486,3343101145.307,6819264583.711,121883.337,990525.222,878683.432,775382.28,1925764.795,1009444.685,871383.864,433513.239,577168.767,57529.598,57805.54],[7567265.535,4404646.077,3195872494.486,7620659188.616,360745.149,895412.474,949344.313,957117.523,1372846.818,719267.965,1438151.693,374649.468,231352.971,64077.798,204299.366],[7382431.771,4556486.149,3166526510.106,6663079707.369,159274.639,1048944.254,933809.422,683917.307,1519298.577,1179570.551,886308.432,257321.825,500154.309,156026.915,57805.54],[7011631.594,4204632.168,2955805630.225,6137697438.892,179201.371,834246.832,1349686.654,443864.569,1662372.195,507714.552,1073153.939,450301.419,281521.521,57523.71,172044.832],[7569328.858,4711432.247,3262481283.076,6940570163.302,379024.059,522604.081,1223330.393,732938.078,1466710.902,983944.547,1037041.538,494784.325,502278.023,119225.317,107447.596],[6069858.871,3923735.282,2697260890.336,4513928507.872,115854.576,602359.811,564622.051,863287.15,1438245.192,1129928.328,941687.167,359764.046,0.0,54110.55,0.0],[7639991.209,4724739.078,3301504675.929,8439357818.312,294326.82,781371.674,833220.273,1006333.365,1398685.629,528555.403,1421324.491,438376.433,379638.972,377253.432,180904.718],[7271905.547,4096437.202,3041670473.81,5929678670.908,203316.651,984818.884,1110874.729,876458.08,1420621.908,888279.461,944077.923,471505.712,210477.094,109476.689,51998.415],[6489496.798,3478236.994,2707164584.007,6101742232.503,158473.371,841659.175,952541.79,1058585.469,1336562.267,970070.377,492704.255,207870.822,171223.731,188807.44,110998.102],[6863657.647,3811178.084,2944299647.812,6007007321.427,119559.637,730757.217,945994.498,1256168.21,1254477.48,901325.482,793410.303,569416.809,170946.501,0.0,121601.508],[7221643.086,4163285.398,3134568835.163,7816700370.766,0.0,793788.986,1181073.233,1083495.469,1257316.418,712083.014,954652.834,587769.057,328014.277,57523.71,265926.088],[6139442.531,3217281.454,2511464995.512,5211242735.151,270440.346,939844.194,765455.29,946421.248,928718.607,916484.705,876637.78,155573.514,100496.015,60623.108,178747.725],[6868823.491,4080915.16,2911029732.775,5747806555.747,336958.47,659445.276,1025820.583,765684.001,1358332.275,1139341.142,812209.67,432333.571,237732.026,0.0,100966.477],[6260454.897,3767385.707,2707663005.209,5223379410.382,103299.157,719251.673,868533.415,801984.945,865886.252,1397764.498,784714.255,387290.256,161878.004,169852.442,0.0],[6288740.875,3667286.605,2641866650.62,5768327767.886,160188.493,1006781.26,664592.646,789891.871,1049518.608,867365.453,927229.792,211713.666,325234.539,177030.856,109193.692],[6300865.378,3496538.05,2691219265.139,6055966754.593,0.0,922809.656,808880.496,1072637.176,1050185.896,781055.802,772987.791,427776.434,294381.006,0.0,170151.121],[6070153.705,3290774.454,2470094841.768,4563797956.591,319771.721,841411.057,1060595.656,557600.817,1392920.065,678350.667,542153.298,350100.95,275585.381,0.0,51664.094],[5627412.095,3332329.685,2396495431.771,4411549146.868,57805.54,811392.43,771897.721,653986.719,1272507.243,962086.131,714978.105,109522.125,114400.333,107171.654,51664.094],[7337910.494,3911405.39,3073699505.407,5864883086.373,116649.956,1227755.164,927047.48,1155052.504,1353684.445,999809.769,923225.39,326639.095,150920.757,101306.15,55819.784],[5802259.253,2909932.046,2293027568.253,4916373883.804,215956.322,1223906.451,840268.782,612195.652,593620.983,933334.997,693204.842,132643.318,358030.104,155660.923,43436.879],[4429887.955,2241864.7,1779238832.505,3362530235.236,153367.214,779392.767,822422.102,432841.173,688766.702,615985.522,475991.053,254247.364,107447.596,53656.904,45769.559],[6946203.817,4244882.598,2972748438.422,7250042835.118,207102.311,867867.173,789629.186,836722.548,1400107.887,1024524.828,805566.193,381828.209,375334.992,147531.417,109989.072],[9128807.007,5429148.157,3803715903.828,9160650140.536,326728.683,1256104.667,1591167.424,525658.076,2083833.897,1093017.448,1123300.386,347521.669,320108.435,111981.882,349384.44],[10524561.497,6285686.804,4468132024.904,8873460882.558,523450.553,1082795.279,1510016.697,1122612.164,1761626.042,1514230.992,1740775.269,603325.459,334903.214,273296.231,57529.598],[10343312.636,6477724.798,4409572622.964,9467579951.514,555741.533,1085735.644,1307191.225,916919.436,2019515.099,1580145.129,1755475.989,536282.791,362435.824,0.0,223869.967],[11855423.783,7104440.1,5176198060.795,14474827451.42,228665.92,1315189.916,1437705.286,1769422.561,1936328.983,1636074.315,1727085.017,651967.026,779885.804,208091.367,165007.589],[10827750.961,6281831.13,4546769928.686,8927848165.543,498238.103,1231920.16,1661577.385,1154184.182,1962475.389,1578071.568,1499359.38,588342.454,319487.292,241486.378,92608.67],[12296864.345,8279280.364,5498883176.643,13113571264.881,114144.763,1146924.247,1543114.319,1213400.653,2144626.254,1736574.685,1904465.961,1291787.122,760503.783,220791.091,220531.467],[11332589.735,7010865.35,4836105508.943,11122506252.043,220530.329,1585174.614,1558806.944,957212.499,2517593.25,1587312.318,1519708.665,372675.454,438094.122,170427.062,405054.479],[10342574.411,6047744.251,4358911171.686,9212350340.291,159111.69,1428418.174,1856125.259,851175.038,2057462.966,1557200.941,1146469.559,428905.768,596996.35,152941.214,107767.454],[10716467.923,6387350.823,4595560635.602,9740868681.904,209521.828,1260433.732,1675773.027,1183388.513,1944404.29,1808318.36,1597658.243,497403.647,173335.867,112435.528,253794.889],[10264917.465,6289749.465,4446507800.121,9285586625.731,119559.637,1180445.79,1540530.164,1134632.409,2449005.189,1183743.511,1376610.751,638691.682,458395.217,0.0,183303.115],[8713049.534,5466143.998,3871782148.83,8877463206.993,163632.675,830188.188,927606.747,1325477.927,1579837.035,1046126.418,1422398.694,585357.936,555476.417,161098.809,115848.689],[10907004.972,6487801.8,4673851651.715,9832741632.053,46839.11,1514077.361,1598905.014,1259381.686,2092110.115,1432033.248,1572079.534,891953.081,233200.127,51664.094,214761.601],[8389234.304,4785221.661,3595702014.469,8094108926.296,107165.767,1069894.74,1312638.628,1114313.508,1604695.212,873362.481,1216250.178,103293.27,489398.021,279722.189,218500.31],[7643598.594,4765712.621,3363398255.411,8524997306.644,49642.056,882711.235,957730.085,987802.596,1778513.033,823603.126,1234140.096,440711.305,267025.017,57805.54,163914.504],[8712870.214,5500699.32,3794767960.017,8864548333.375,159291.455,1026678.492,1138407.282,887793.665,2006526.223,1249254.954,1126079.806,351653.371,324658.586,161900.077,280626.302],[7843429.764,5286348.55,3493347974.682,8612740271.485,107767.454,916641.016,730106.04,802566.704,2019955.334,904308.771,744352.978,652550.64,439347.768,263278.042,262555.018],[9244468.667,5740435.942,4059196526.492,8528074543.506,93078.935,1129105.36,1150540.989,1131307.441,1324398.482,1866943.605,1317641.214,490527.582,381137.115,202683.669,157104.275],[8596763.142,5832950.23,3765418884.053,9281636729.185,123381.007,1196520.965,741404.049,702506.891,1755218.066,1559711.053,1285595.735,414922.006,249785.731,300114.263,267603.376],[10150554.796,6038360.637,4349036214.382,10165561892.776,170860.183,1390623.4,1370160.885,1180549.69,2499796.359,1319070.014,1254747.027,478366.727,333432.435,46839.11,106108.965],[8181319.832,5161203.929,3564692028.315,8741054924.272,217838.07,723568.881,1280957.843,797751.109,1230424.646,1542113.18,939874.683,476390.287,432363.118,228276.005,311762.009],[8269489.114,5280052.499,3598615310.232,7590535533.664,109930.334,1004667.508,957014.414,917824.358,1803349.062,804119.407,1272250.957,542289.405,678046.916,179996.751,0.0],[7719363.782,5140510.694,3373519764.602,5519315192.595,123381.007,1035211.129,724469.634,695791.318,2462099.951,1365592.678,917227.133,223666.888,104362.821,67561.223,0.0],[7481974.192,4222767.047,3165670963.779,6688749766.408,268505.915,965021.419,944060.422,1081619.39,1846638.829,505785.635,778404.818,276544.729,361207.564,322546.451,131639.021],[7041605.311,4491400.705,3142766852.278,7046456945.075,0.0,666887.713,969175.033,914141.86,1492496.895,871509.792,936161.358,471184.505,393610.321,109193.692,217244.143],[6636810.742,4260768.436,2895266859.867,5757217569.955,57529.598,897252.59,604013.531,817246.586,1475910.493,963815.536,1189608.306,215522.431,355288.561,0.0,60623.108],[7371829.04,5050215.307,3297870190.21,6915615866.232,119559.637,549168.944,978856.802,674028.349,1927020.29,1087112.656,783844.208,761329.636,266257.642,67561.223,157089.652],[6292907.211,3914039.814,2709488102.309,5829516497.961,215240.602,735030.446,656090.478,772505.872,1251217.863,597865.878,1138635.971,528355.492,118152.706,168172.335,111639.569],[6452016.87,3757333.18,2710037978.98,6399509958.56,142720.992,1179260.952,552226.884,820474.861,1240740.668,949813.392,441001.249,350482.771,434384.742,218507.583,122402.776],[7154565.002,4134168.315,3004831162.162,5316536726.486,51664.094,1211802.771,852386.926,904542.897,1910434.894,921628.025,461058.214,504924.931,221721.918,114400.333,0.0],[6703075.498,4291058.799,2933617869.064,6481252461.232,117203.279,724398.608,870969.161,699445.65,1655046.257,568962.693,1165667.88,411195.957,223094.957,97767.974,169323.08],[6745040.884,4037320.911,2859378978.844,5642494761.922,64077.798,1056555.96,968559.882,618526.332,1341733.238,727121.165,1006500.546,586827.582,278657.215,96481.167,0.0],[6672487.228,3877118.572,2856845100.565,6593274533.294,101640.471,838387.51,711355.849,1143984.826,1316225.867,532010.555,1103478.516,257465.04,388390.824,118428.648,161119.123],[6608847.254,4386290.52,2911847471.82,7543763926.098,279439.409,611895.073,582557.135,748665.117,1524137.189,1012736.895,774312.818,198094.189,497383.892,217451.291,162174.248],[6374368.428,4089442.971,2758132493.778,5924208312.379,152688.664,708024.39,843789.982,580422.422,1350300.247,918740.619,781248.955,604893.083,237401.31,123786.61,73072.146],[6536795.719,4318919.841,2837474702.258,6902071549.855,204542.519,818022.926,612826.499,582483.934,1379804.049,928439.248,1010110.52,406774.404,363149.433,88318.603,142323.583],[5382937.77,3093076.94,2273079641.655,4660755216.574,151667.644,761038.103,705064.562,672090.521,1094188.494,661503.107,704217.995,350139.141,117183.801,45900.454,119943.948],[6438367.427,4186485.856,2826721396.091,7925269321.657,83908.627,812830.214,594198.732,760943.998,1355784.189,989173.184,1015266.184,242618.059,327295.866,64191.882,192156.492],[5296996.919,3077749.189,2276196896.543,4396598214.772,51341.048,701759.227,743547.556,722599.899,1161328.209,552776.578,719615.023,362430.336,158451.904,71639.119,51508.019],[5586402.209,3494916.02,2445648343.829,5516082765.204,79770.12,556364.797,798466.734,656884.539,1044595.407,739318.862,684520.407,408085.69,380106.006,162213.783,76075.864],[4919723.734,3104790.561,2127303756.785,4888136861.025,89916.188,554264.983,775402.986,395349.016,1057646.923,527392.222,826019.518,341700.112,216999.664,47757.2,87274.923],[5528116.558,3640522.757,2444914907.174,5692835157.857,82365.582,532020.758,717488.757,555718.703,1010589.705,801693.67,823766.654,472234.935,372078.327,63452.947,96706.519],[5053784.776,3018761.658,2148710816.033,5242099791.126,207936.172,525088.386,724275.2,577723.359,813845.987,554216.404,841175.321,276245.602,284831.535,50663.123,197783.685],[5043155.64,3394580.565,2267253229.752,5371009058.11,101530.984,376324.408,633607.223,537112.459,980059.693,693031.885,874854.095,349741.34,302840.052,107655.578,86397.922],[5594176.233,3363872.244,2399198920.1,5116235140.839,153633.728,649536.786,774841.81,652291.665,861143.919,825144.115,844088.504,314701.362,378605.336,86075.88,54113.127],[5196359.032,3252615.105,2284245380.029,4511757502.529,80143.223,519821.181,682582.328,661197.195,994985.351,809760.082,717488.816,405456.835,278878.129,28199.106,17846.785],[4952947.233,3526980.117,2248753782.931,5370985692.592,111855.44,330740.073,533213.36,450158.244,893287.376,1016287.075,738953.879,380608.766,246477.046,171666.916,79699.059],[4840920.48,3232080.609,2131472218.776,4964163056.357,85977.044,535628.922,555928.567,431305.339,995817.262,620704.15,762647.106,358659.641,273336.146,135973.726,84942.578],[4551315.065,3117200.408,2045499008.916,5071240897.961,81272.198,436542.981,451377.457,464922.02,932010.534,624468.447,760009.402,264137.319,284749.901,141161.825,110662.98],[4556259.685,2840048.136,1982192360.501,4500639638.38,61722.653,508712.65,697827.943,447948.303,975182.169,595540.916,740027.897,168753.53,211188.78,66896.235,82458.609],[4217385.556,2524644.286,1819064490.681,4562373346.587,34879.745,506278.14,555902.521,595680.865,799920.318,452283.82,519273.758,218268.996,254091.094,140714.847,140091.454],[3995322.816,2697168.172,1761722887.97,4026041919.394,121799.735,465125.869,341837.096,369391.944,852590.392,478191.386,760301.566,333323.538,149091.502,45445.034,78224.754],[4583670.95,2876591.272,1996637063.535,5198524408.098,54788.938,550120.244,565651.229,536519.268,774336.691,599512.647,557802.711,282233.644,370683.119,121169.708,170852.752],[4362762.748,2931392.657,1956149984.743,4953495761.468,36898.725,359856.993,580618.957,453995.416,810636.994,539808.363,815741.084,275728.438,314717.681,80434.925,94325.173],[4482176.293,3146644.99,2014563089.328,4629021385.63,106102.077,437323.77,420396.093,371709.364,904792.18,727145.582,686871.79,304755.378,354852.809,91484.297,76742.953],[4371069.371,2971283.797,1973821059.59,4025161853.134,49204.239,319289.155,607173.098,424119.082,998690.541,803572.025,501348.118,372880.949,189743.757,36592.254,68456.153],[3993512.503,2773474.419,1794424026.405,3897187874.642,66711.339,355828.978,401848.365,395649.403,1039945.818,540818.708,572652.074,218535.44,218259.964,133649.428,49612.988],[4372073.646,2710465.296,1925119933.526,5104532457.633,68263.408,368691.768,624925.441,599727.733,715487.46,607813.242,718977.434,335564.553,125760.895,87563.899,119297.812],[4164099.228,2772728.767,1829752859.576,4301299847.975,101111.457,476400.925,472160.895,341697.184,938011.078,485877.708,556793.622,405786.404,168820.521,89452.561,127986.872],[3494263.193,2292613.831,1545367400.976,3398328759.141,35001.323,362075.698,416769.284,387803.056,750631.746,524228.143,528696.869,197492.034,148259.575,93755.107,49550.357],[3735222.861,2225489.487,1577578529.295,4046752715.828,116485.084,497634.92,532270.127,363343.243,567054.218,496031.716,521539.87,168810.914,247366.911,120146.008,104539.851],[3818606.53,2620740.797,1695054561.096,3826024354.447,36592.254,417302.735,368040.53,375930.214,648927.253,705614.301,671812.13,251252.293,245085.641,46927.719,51121.46],[3562162.399,2408398.372,1617172029.282,3588284214.529,34780.565,244730.609,490478.08,383774.773,794064.988,429836.645,605301.261,308486.899,153041.147,32304.07,85363.362],[3571631.993,2265210.029,1569760455.787,3174767476.261,17473.49,467863.588,425058.594,396026.293,717826.935,474642.545,583271.127,187657.96,218143.518,69046.33,14621.614],[3250807.299,2088643.49,1426750189.422,2829694860.707,66059.477,300301.078,458392.001,337411.253,795241.594,434942.554,402573.185,232358.489,185984.929,0.0,37542.739],[3671521.154,2376991.757,1596627731.843,3440202196.728,54005.883,426173.728,472758.501,341591.284,677712.621,509468.437,566534.79,267315.665,273201.722,52405.736,30352.786],[3114837.182,2228854.417,1418881582.395,3129757997.147,65299.766,238469.734,291739.365,290473.901,717811.129,413125.621,505575.196,292278.186,183214.782,85501.4,31348.102],[3519404.979,2255380.796,1555296816.934,3783025691.291,32208.574,421931.996,407910.598,401973.016,634384.616,537016.293,427535.082,240273.528,184077.663,143821.162,88272.452],[3141957.791,2141697.136,1419659203.014,3343534758.694,17846.785,278981.819,364103.244,339328.806,461271.793,517590.047,609494.886,185602.21,245924.446,54664.023,67149.731],[2648138.244,1801988.446,1204021353.103,2731157579.443,53120.32,203544.796,270744.949,318739.733,508308.326,533697.972,351658.685,127670.26,170762.644,93937.839,15952.72],[3039990.727,2194672.187,1368001424.074,3274031206.414,88485.141,250371.617,302731.183,203730.599,676204.376,312671.523,566699.372,325703.427,208738.764,52945.447,51709.279],[3145978.716,2287225.141,1441693241.027,3159637123.891,93429.796,158634.703,268071.131,338617.945,581854.135,551994.7,550822.175,331963.328,219012.622,33799.505,17778.675],[3323471.5,2191950.193,1486349001.851,3507112659.731,123616.943,201675.642,381399.705,424829.018,638792.455,410954.136,447126.892,301702.44,267286.984,36524.144,89563.142],[2931226.438,2021745.262,1315203574.761,2798097617.757,119516.485,157037.513,356949.986,275977.191,745333.086,473589.713,390122.528,230241.284,95203.274,16255.854,70999.523],[3156223.624,2244520.039,1422356430.667,3440819378.6,49535.328,261329.341,388671.983,212166.933,549788.018,480705.23,659376.853,199599.564,201026.294,83110.324,70913.756],[2836740.43,1949769.04,1254129470.728,2978012216.649,14096.932,344044.685,251698.728,277131.045,601024.023,307779.317,390465.032,316776.751,218635.629,66730.23,48358.057],[2746214.349,1835119.61,1251045321.933,2710928739.205,15370.291,187408.045,338671.256,369645.147,590012.214,345247.904,480810.409,219815.745,116942.02,49987.249,32304.07],[2556648.45,1715226.944,1116687029.496,2536861105.238,35679.248,350104.277,283971.726,171666.255,445560.209,489746.021,317127.137,216584.41,182460.775,14621.614,49126.777],[2608468.559,1709341.72,1157826996.035,2848446994.621,37542.739,248578.251,358917.323,254088.527,469318.456,328406.07,396692.661,168976.497,199759.492,72524.185,73664.358],[2335097.925,1606726.378,1048197125.066,2994877207.848,54871.314,164513.829,244249.337,264737.067,459124.933,347650.076,364700.541,120161.422,146587.586,35001.323,133500.497],[2620203.998,1894820.451,1187501250.297,3426173690.693,33452.977,191225.588,345552.029,155152.953,505053.787,358227.596,450110.261,191513.205,214064.419,47467.07,128384.112],[2460165.222,1538121.252,1054179526.242,2558124016.998,68948.244,363142.58,211685.627,278267.519,361955.601,291657.482,482932.204,213912.459,53738.546,69751.312,64173.647],[2015080.243,1495853.97,931625110.19,2092374377.351,15370.291,183612.96,138207.501,182035.521,489990.604,306710.729,406460.192,68914.274,100457.472,87867.274,35453.425],[2208655.708,1411355.142,968555084.562,2068250028.449,34034.529,239087.124,278911.207,245267.706,558802.793,240940.504,318760.143,175574.636,50761.018,33148.966,33367.082],[2228230.147,1458243.303,984368852.932,1955523233.814,18745.469,263484.633,233316.914,254439.828,509712.686,289788.621,360564.201,155546.228,124651.631,0.0,17979.935],[2200990.422,1581130.123,997132050.289,2335657425.524,18153.256,190341.157,252185.541,159180.345,408173.952,383233.302,386445.051,208860.59,121472.866,17473.49,55470.873],[2171493.926,1338263.56,955561552.322,2192578005.761,20090.749,239779.779,263880.83,309479.007,396128.468,239446.152,243447.042,155907.892,239363.297,17473.49,46497.221],[2243740.017,1606493.764,1006269357.082,2984216309.121,47578.865,177728.884,230399.601,181538.903,463579.771,317736.315,352481.23,178289.734,137628.607,66817.207,89960.899],[2173501.304,1577546.794,958646714.33,2242367502.999,49885.375,244108.66,252140.197,49820.278,513589.509,261460.395,337435.52,197935.618,217721.539,13577.493,35826.721],[1570445.424,958468.115,686880589.396,1508476458.446,17846.785,170036.876,237451.055,186642.593,355518.942,126277.469,218247.126,123244.093,84864.595,0.0,50315.891],[1872128.262,1238022.32,830162865.994,1825439346.768,31356.168,137625.453,276753.148,188371.174,410008.81,260352.679,281944.974,127912.746,35557.35,70839.616,51406.145],[1937172.625,1367893.295,869529751.503,2007734459.093,62087.007,190483.341,127960.56,188748.422,353936.586,301322.452,352090.832,138368.99,113258.877,108915.557,0.0],[1634704.865,1216282.502,744794475.211,2231629535.409,34573.274,154537.401,115357.176,113954.511,340104.003,166741.372,402202.99,140859.312,52371.643,34879.745,79123.438],[1761059.351,1334080.647,809980912.157,2008181851.585,93071.443,50359.989,101810.931,181736.342,373543.169,224806.299,397492.116,116428.144,119747.68,50761.018,51302.222],[1728682.455,1196015.691,790849814.045,2422911980.166,13577.493,150325.361,135774.542,232989.369,311597.38,272060.594,241634.345,133233.868,98718.764,34115.759,104654.981],[1667306.828,1199438.618,764145493.143,2151228649.801,0.0,95803.528,266827.41,105237.272,356540.597,186741.163,377214.76,115760.954,57729.319,31875.607,73576.218],[1586901.758,1079088.803,693543022.871,2046354154.623,32774.87,215056.495,120578.417,139403.174,198086.233,298272.891,274084.506,67875.649,50622.455,67008.285,123138.783],[1516081.144,1138625.984,705754070.515,1930919167.68,14621.614,85745.647,146945.693,130142.206,300142.502,189438.971,264687.004,112985.285,144306.902,48935.062,78130.257],[1437997.696,1091410.662,661820434.379,1843571695.615,17778.675,137607.799,122511.526,68689.033,288191.363,230484.829,256074.69,105691.351,147736.655,14096.932,49134.843],[1313180.54,909161.812,594591440.759,1341709017.509,50123.412,83689.04,72850.717,197355.558,235557.752,225905.452,253408.396,72173.324,50076.715,34102.64,37937.534],[1644049.582,1141891.061,730628041.142,1625309182.826,0.0,180089.871,170172.129,151896.521,291746.326,372123.789,316029.577,84995.764,13577.493,0.0,63418.114],[1351949.736,811878.779,583521228.266,1556229347.069,17979.935,135235.966,282268.185,104586.871,322254.307,52373.678,228105.759,85365.568,105626.21,0.0,18153.256],[1398845.094,980982.051,624309118.222,1908933063.367,16255.854,189008.738,69478.753,143119.698,158710.82,244096.231,295580.946,82761.861,85141.724,36768.97,77921.499],[1409732.839,997504.931,649226202.767,1385381394.2,14621.614,84464.072,148440.229,164701.993,299531.75,233964.188,203819.331,89284.552,135451.685,35453.425,0.0],[1294142.032,943521.671,593126006.172,1512462248.097,16933.779,102071.533,90840.642,140774.407,271471.94,221411.289,121026.825,155530.965,56068.415,70698.23,47314.008],[1264497.089,900531.124,574247113.341,1369719966.314,0.0,112010.229,119894.267,132061.469,205263.281,141076.68,267071.429,131901.708,121115.385,0.0,34102.64],[1306797.208,922750.861,595647643.098,1454132358.829,0.0,121797.963,160573.796,101674.589,264062.773,261956.0,163218.903,48283.917,137782.11,0.0,47447.158],[1179964.469,763778.716,528644334.558,1251674858.835,16933.779,82443.242,199317.484,117491.248,205540.5,116294.843,251522.329,79631.849,61854.132,15952.72,32982.343],[1271883.916,843448.142,564524749.616,1301867556.626,0.0,182396.243,112004.029,134035.502,173223.494,264985.041,169657.593,80061.27,104831.558,17846.785,32842.401],[1286951.832,991246.794,602205338.29,1410856553.073,16933.779,100095.292,51204.884,127471.083,230491.167,251884.711,236854.957,118356.979,120816.578,14096.932,18745.469],[938553.648,691857.885,439839324.877,1130524339.405,0.0,40732.478,104256.278,101707.006,183294.882,158283.518,189821.06,85217.458,18745.469,18745.469,37750.029],[995888.81,682068.829,441005114.845,1052420805.783,0.0,139023.342,69271.462,105525.177,243120.526,193421.534,52851.445,49030.724,111043.051,0.0,32601.549],[968473.75,645882.9,428891688.015,1021210191.949,0.0,121909.382,132905.275,67776.193,195876.291,132943.438,126621.072,101391.343,38594.925,16255.854,34199.978],[974324.879,643202.32,420241123.631,844690955.377,17778.675,122786.869,109203.496,81353.52,157446.457,155468.91,249350.789,50058.696,16255.854,0.0,14621.614],[841689.405,548103.634,358435967.253,840231679.749,17778.675,112966.328,127014.047,35826.721,171797.562,135966.121,123291.335,32468.399,37750.029,32208.574,14621.614],[823430.211,641819.581,385220492.044,958124246.397,16726.489,49417.207,53543.726,61923.208,169440.727,197289.745,64929.397,71384.071,70130.624,52692.298,15952.72],[687531.778,491363.276,317724169.714,791787244.636,14096.932,31875.607,50457.326,99738.636,153017.672,146703.342,123412.292,0.0,15370.291,36133.192,16726.489],[866724.297,689626.121,395681320.041,979803509.805,0.0,121708.652,34573.274,20816.25,215705.707,206226.107,124745.057,53890.254,20090.749,51121.46,17846.785],[698486.246,341839.81,291415196.863,593379197.0,17846.785,104587.671,90425.467,143786.513,32774.87,54206.508,138810.829,51299.762,48795.121,15952.72,0.0],[840707.549,526345.285,379724750.173,910996234.323,0.0,67610.819,115838.819,130912.626,202217.583,79629.798,101940.792,17979.935,69062.739,15952.72,39561.719],[560616.683,334830.072,243375687.249,663733318.763,14621.614,53284.649,105694.497,52185.852,36133.192,66510.643,107183.845,18745.469,88478.249,0.0,17778.675],[697293.871,527019.562,332689227.833,693924895.943,0.0,13577.493,74143.73,82553.085,228094.227,123682.305,68980.543,70801.448,20090.749,0.0,15370.291],[604914.177,378308.214,270687977.467,583590582.336,20090.749,48457.237,34409.11,123648.867,129566.471,68669.565,63935.986,31943.718,65447.005,18745.469,0.0],[608140.913,407316.757,277601983.312,631841301.675,0.0,34712.454,102756.649,63355.052,85752.118,50808.154,166333.944,72118.472,16933.779,0.0,15370.291],[548838.405,380013.785,245250152.489,550932834.047,0.0,51438.943,69862.535,47523.142,166878.857,16255.854,84924.976,18745.469,93208.629,0.0,0.0],[493877.232,285963.276,225861453.176,477539194.199,0.0,0.0,115337.64,92576.317,102330.236,34034.529,120131.287,0.0,0.0,0.0,29467.223],[496555.107,411618.559,235446819.02,777429577.848,0.0,30823.421,36133.192,17979.935,100094.585,93469.442,65868.842,20090.749,49169.796,29467.223,53457.923],[533861.39,444651.009,253424704.648,569080126.119,0.0,16933.779,57654.988,14621.614,139390.658,86169.789,134100.133,33350.226,17979.935,33660.268,0.0],[219283.009,150653.477,94371895.902,199383468.82,0.0,50649.597,0.0,17979.935,18153.256,52405.736,31943.718,48150.767,0.0,0.0,0.0],[455076.45,332939.505,212446291.766,517281885.027,0.0,35437.864,17473.49,69225.592,32322.961,82289.268,118515.339,50914.17,35320.275,13577.493,0.0],[596309.839,477804.761,285560417.131,700777675.328,0.0,59618.143,0.0,58886.934,89137.171,135224.557,132225.798,47826.276,35453.425,20090.749,17846.785],[580287.632,363729.323,250034959.952,607134873.531,0.0,66035.465,102323.273,48199.572,80891.496,43044.716,122643.893,20090.749,81105.75,0.0,15952.72],[729314.199,528251.194,332959416.02,955856500.7,0.0,79979.153,69576.799,51507.053,168628.43,69233.102,135879.102,15370.291,89562.734,13577.493,36000.042],[556930.881,391169.645,252754324.925,534775563.028,0.0,52386.672,50247.074,63127.491,118318.488,168705.41,33452.977,16933.779,13577.493,40181.498,0.0],[368453.391,276385.073,172533974.921,341174499.423,0.0,17778.675,35453.425,38836.218,142184.403,0.0,99287.488,20816.25,0.0,14096.932,0.0],[477597.273,334466.766,220038227.164,489062422.806,0.0,36043.469,34913.715,72173.324,94532.464,71087.785,99634.929,0.0,34505.164,34706.424,0.0],[441464.864,306805.955,197586956.13,450535009.086,18745.469,32679.208,47101.04,36133.192,92339.911,14621.614,101941.065,63970.71,17979.935,0.0,15952.72],[271972.426,202127.294,122958173.179,228239347.577,0.0,17473.49,37750.029,14621.614,84428.817,50443.535,51884.651,0.0,15370.291,0.0,0.0],[225426.295,177615.048,105278436.234,281535651.473,0.0,14621.614,16933.779,16255.854,36592.254,32601.549,32982.343,34706.424,40732.478,0.0,0.0],[131896.961,115944.242,64842636.935,118350741.826,0.0,0.0,15952.72,0.0,49134.843,16255.854,32400.289,18153.256,0.0,0.0,0.0],[142361.919,70968.948,55250038.721,75839581.221,0.0,38244.005,33148.966,0.0,32679.208,38289.74,0.0,0.0,0.0,0.0,0.0],[121558.498,31557.428,50798721.318,66142333.881,0.0,0.0,33932.655,56068.415,0.0,17979.935,13577.493,0.0,0.0,0.0,0.0],[120236.2,84304.269,52099586.081,87541057.749,0.0,18153.256,17778.675,0.0,49606.08,0.0,18745.469,15952.72,0.0,0.0,0.0],[140369.77,120279.021,70463500.652,158267659.594,0.0,0.0,0.0,20090.749,47510.148,34698.189,17979.935,0.0,0.0,20090.749,0.0],[169630.167,69176.947,66961724.958,104034180.533,0.0,63860.966,0.0,36592.254,0.0,51330.161,17846.785,0.0,0.0,0.0,0.0],[70592.962,51847.494,34352809.625,51368454.019,0.0,0.0,0.0,18745.469,17979.935,16933.779,16933.779,0.0,0.0,0.0,0.0],[54339.797,54339.797,27713296.406,56072051.35,0.0,0.0,0.0,0.0,33523.547,0.0,0.0,20816.25,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[16255.854,0.0,4876756.25,4876756.25,0.0,0.0,16255.854,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[31424.278,0.0,11118037.54,11118037.54,0.0,0.0,31424.278,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[17473.49,0.0,7164130.729,7164130.729,0.0,0.0,0.0,17473.49,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[30877.468,14621.614,10025447.865,15201499.058,0.0,16255.854,0.0,0.0,0.0,14621.614,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[14096.932,14096.932,7189435.469,13885478.307,0.0,0.0,0.0,0.0,0.0,14096.932,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]],"all":[[82273372.935,42128190.176,33440961050.839,67507922228.212,3045262.294,12600719.704,13787020.696,10712180.065,16770068.575,8474217.576,9509554.631,2766184.964,2272088.003,1227920.625,1108155.802],[80702234.364,41816812.945,32845670518.571,65385388371.166,2668840.735,13535147.668,12073281.863,10608151.152,15689652.338,9632029.306,9072509.536,2985311.56,2222870.435,745481.002,1468958.768],[77899366.661,39521067.105,31502722560.04,61254544167.988,2611120.204,13323559.676,12323607.428,10120012.248,15043764.085,9688730.02,7997833.487,2900238.493,1753636.393,901613.088,1235251.54],[74476487.365,37309519.67,30122340682.547,57063197310.9,2607953.813,11877633.451,12666469.28,10014911.15,14826239.055,9370843.486,7049062.883,2466849.189,2014707.103,551701.525,1030116.428],[75471951.518,39296172.883,30801213240.843,61330167956.346,2714787.846,11775428.534,11726140.395,9959421.861,14265773.037,9272273.253,7965524.288,3291390.698,2312942.864,905418.932,1282849.81],[75278118.713,37251465.928,30433721199.598,60310357725.94,2705443.301,11714840.247,12831929.814,10774439.423,16741877.359,5903188.766,6638414.481,3135458.54,2845876.946,881045.17,1105604.667],[75746905.017,40170530.758,31082799853.356,68785805762.912,2322674.19,12126846.778,11348514.006,9778339.285,15386923.808,8857293.567,8452947.996,3488459.633,1901970.509,702536.421,1380398.824],[72250467.106,35738551.533,29108116018.452,57082642728.731,2861288.608,11658126.231,11735951.907,10256548.827,14095519.519,7732854.019,7374960.703,2428302.083,1728799.099,1049092.163,1329023.948],[70862476.042,37091026.71,28786852043.723,56285883655.008,2495394.937,12112591.371,10439755.7,8723707.324,13882010.954,8367317.977,7807199.234,2833593.14,2465476.218,644393.889,1091035.298],[69627330.029,34980265.167,28113638597.599,55413778622.437,2539599.461,11198715.976,11503668.871,9405080.554,12735671.083,8033015.335,7811455.767,2706578.202,2297177.309,374968.644,1021398.827],[74682265.777,38760705.932,30585036052.828,60672040245.546,2375947.736,11825129.007,11000239.661,10720243.44,14088948.525,8391639.036,9244857.299,2896657.976,2254162.443,622653.372,1261787.28],[68400126.854,35077178.035,27860795044.585,58720681061.273,2093722.737,11023695.22,11099255.607,9106275.254,12314308.37,7561879.139,7664335.428,2804152.529,2371710.516,999047.916,1361744.136],[67663334.596,33935107.254,27392621425.416,52661697747.824,2370812.643,10798234.623,10938458.776,9620721.299,12759541.815,7515111.937,7234331.57,3070599.905,1728400.624,688218.0,938903.404],[68859068.27,35150249.211,27998582559.0,56167165484.508,2753446.619,10718673.577,10707629.545,9529069.318,12911378.299,8148979.787,6850546.756,2596658.983,2514179.806,1032853.358,1095652.222],[71194767.361,36010037.419,28780194228.098,58924296871.242,2683827.192,11043469.157,12311735.364,9145698.23,14250891.801,7988273.465,7256343.827,2446078.925,1760618.137,882610.256,1425221.009],[66351793.213,36184467.568,27307414347.871,54002583113.012,2129294.411,9990124.848,10460775.137,7587131.249,13448859.226,8438189.974,7601761.894,3014468.911,2470387.182,675574.892,535225.49],[65393750.148,33829439.37,26585911537.68,53737730953.931,2252427.656,10329811.817,10661520.518,8320550.787,13607516.517,7226292.306,6462792.823,2516314.043,1935835.686,890088.121,1190599.874],[64854148.773,33854934.471,26457823463.48,50527862922.764,2387240.93,9957227.89,10621275.366,8033470.116,13018247.807,8023218.45,6468826.22,3342893.799,1598229.322,584682.533,818836.339],[64544391.936,33391235.51,26201115514.995,53286517014.051,2420329.391,10375903.082,9877249.656,8479674.298,12405191.504,7190940.473,6713147.926,2591450.464,2046068.429,1131365.663,1313071.051],[62859437.556,32974906.414,25942247946.924,51298511372.951,1745640.039,9632027.284,9347862.192,9159001.627,11025445.395,7359448.891,8391349.388,2396890.786,2011460.368,817570.43,972741.155],[66000721.957,35153707.924,26964032815.846,55283956431.358,2134013.775,10710767.878,10343428.549,7658803.831,13062559.646,8406731.506,7069132.815,2499310.966,2009209.371,823294.379,1283469.24],[59276926.652,31539064.968,24152609345.811,47158493598.695,2375881.602,9812634.815,7895095.555,7654249.712,11256422.715,7123705.115,7134504.935,2395043.873,2218396.328,552228.52,858763.483],[65072081.729,33611158.648,26552449713.238,54392811304.091,1920943.124,10698265.582,10193268.27,8648446.104,12156474.488,7203219.024,7364804.286,2700519.309,2474379.703,631873.201,1079888.638],[58713245.728,30723859.981,23815329324.992,49581655268.171,2399330.93,9132380.862,9366871.012,7090802.943,10923178.036,7253828.929,6407864.699,2485779.675,1712781.687,780607.121,1159819.834],[59985402.872,30623706.673,24217476269.421,48990777203.229,2262449.067,9937684.733,9786776.885,7374785.514,11472051.353,7044797.938,6392594.382,2415381.429,1298791.82,789495.668,1210594.084],[60382581.502,31388600.289,24606362635.288,48606443016.223,1939673.894,9953345.616,9295849.81,7805111.894,11633305.588,7484048.61,6672338.556,2482935.049,1595525.604,497550.572,1022896.31],[58966567.994,31664593.912,24307735713.258,50036259189.124,2048639.555,8796532.166,9063367.671,7393434.69,11667977.83,6741641.492,7441030.87,2200089.493,1696294.395,651121.126,1266438.706],[60066659.405,32413864.698,24860675631.816,59179799947.534,2048486.735,8984031.301,8654674.242,7965602.429,12124856.092,7181229.614,7051644.788,2605863.514,1341751.076,552779.006,1555740.607],[57857341.011,30859918.737,23953879433.462,51010912517.434,2110210.677,8122404.583,8499277.24,8265529.774,11497077.992,6284951.018,6403617.956,2731371.046,2216599.926,664195.772,1062105.026],[55304466.733,28627212.937,22514628358.783,48126823242.451,1596580.645,9062747.057,9006630.138,7011295.957,11446746.717,6172840.943,5282557.395,2106399.095,2025775.259,643313.721,949579.806],[54078085.49,28048657.109,21903003887.722,44631052629.319,2098776.111,8918615.814,7800581.738,7211454.718,10538249.721,5806232.951,6175388.496,2574726.613,1542591.056,336979.394,1074488.878],[54952465.184,29240359.368,22424642647.467,48963926303.426,2191644.869,8483014.307,8061457.523,6975989.117,11511903.102,6215611.664,5610083.589,2397895.427,1679174.942,697241.275,1128449.37],[51948561.359,27424189.568,21206696318.024,46346294232.931,2141469.901,7821264.495,7694373.524,6867263.87,9796490.234,5938446.266,6044708.82,2329557.899,1452918.902,911151.964,950915.485],[55212314.904,29249696.556,22733102150.716,46593937240.351,1641959.935,8329101.795,8614385.086,7377171.532,11372523.038,5956797.108,5727059.776,2615898.906,1984629.715,746479.27,846308.743],[51782726.317,27533621.202,21204012765.447,40580281545.927,1509103.379,8376625.942,7996498.288,6366877.506,10929759.777,5978857.207,5771362.687,1964811.826,1701955.897,606180.739,580693.068],[52470421.638,28799128.899,21729226207.216,47065802739.02,1556766.117,8195234.933,7456986.923,6462304.765,10416565.941,5935550.613,6266055.273,2557176.423,1710635.401,876490.01,1036655.237],[50863191.994,26871523.594,20994055949.103,41861158685.911,1524796.326,7402955.51,7936304.658,7127611.905,10449047.636,6179894.631,5559825.324,1412675.91,1876769.499,522184.098,871126.496],[49507854.601,27716860.558,20532941622.885,42617495018.013,1443531.151,7759855.087,6733070.304,5854537.501,10023849.911,6599113.547,5846690.184,2325226.392,1600275.212,602048.489,719656.824],[51730166.52,27671276.387,21209324151.219,46232578633.408,1618408.383,7926357.099,8123383.848,6390740.804,9669127.197,5900812.451,6286121.211,2295694.333,1693964.601,760397.755,1065158.839],[50584428.384,27739119.505,21097862193.311,44965325163.078,1561859.001,7424029.356,6846695.947,7012724.576,10290955.469,5490470.908,6118056.437,3017846.054,1551768.838,367080.99,902940.808],[50166305.448,26637307.19,20618575300.618,47142065056.34,1531251.117,7536603.732,8473216.603,5987926.807,9566990.48,6086479.803,5913403.039,2358784.036,1452964.979,342092.1,916592.753],[47379363.277,26634990.261,19840403087.091,43515498648.471,1568908.111,6613229.286,6684581.765,5877653.855,9139399.831,6376937.801,5185488.479,2231363.882,2138903.145,702466.025,860431.1],[49700009.516,27884959.462,20679449247.26,45639314357.414,1158703.027,7797328.204,7337256.78,5521762.043,9817104.514,5960657.43,6551857.628,2143724.707,1765882.769,581761.902,1063970.512],[48622729.176,25809822.031,20055978787.004,45136973850.046,1792842.715,7125527.333,7092976.453,6801560.644,9670226.854,5442601.697,5644751.468,1779511.757,1618613.496,539767.37,1114349.388],[49568442.707,27076221.41,20542956676.445,43743015268.411,1746806.133,7160521.957,7476109.784,6108783.423,10242296.744,5573835.524,5558363.149,2058760.603,2042803.823,633464.118,966697.448],[47054237.656,25391099.463,19379046417.116,40621315371.37,1752517.98,6692029.781,7454839.679,5763750.753,9425224.234,4758198.579,5758911.971,2305558.252,1646564.725,519343.382,977298.32],[46474979.233,25147180.06,19238592746.131,38679122980.667,1758913.06,6478666.367,6571613.065,6518606.682,8540682.012,5362879.128,5687394.305,2495320.664,1506638.862,913385.436,640879.652],[46283253.833,24992474.939,19145779731.506,38547298160.839,1604210.682,6780642.63,6752936.766,6152988.817,9100354.101,5723222.003,5404793.959,2260095.213,1280983.379,525028.084,697998.201],[48759940.402,27819787.684,20281683947.832,44950419459.311,1935432.157,6781075.603,7000072.51,5223572.448,10177425.598,5497809.256,5873242.486,2294346.173,1949760.354,739452.952,1287750.863],[46484626.181,25391822.439,19235339078.123,37755181816.598,1105263.772,7403118.48,7076695.098,5507726.393,9958323.388,4970009.419,5810910.699,1862132.631,1550590.257,600102.32,639753.725],[44877730.998,24197123.718,18343400094.24,38778023636.6,1809383.144,7123596.952,6231675.793,5515951.391,9562572.939,5040896.563,4861859.772,1791690.91,1528702.146,430605.909,980795.48],[44355889.256,24174348.714,18607820504.549,39945271527.818,1156930.203,6176034.179,6190893.791,6657682.37,8502868.122,4962802.247,5552985.765,2343600.331,1474723.87,366836.187,970532.192],[44062776.614,24363054.022,18539811291.966,41635607332.997,1295996.38,5647691.489,6512278.442,6243756.281,7994366.172,5458595.701,5549618.789,1895964.395,1628354.047,731004.678,1105150.241],[42201825.821,23374405.253,17552385847.493,36783507630.412,1288511.52,6472490.278,5770720.38,5295698.39,8376617.492,5445543.606,5014266.71,1703749.582,1367531.587,599566.909,867129.367],[44691267.985,24652392.884,18459736844.648,40477278533.24,1730746.391,6209418.457,6885594.625,5213115.629,8613954.632,5651803.433,5453214.053,1953302.654,1595910.794,368340.192,1015867.126],[41436375.144,23514703.486,17301445033.643,38388673505.695,1007851.05,6166716.036,6013353.518,4733751.053,8068478.825,5854125.895,4847560.262,2072310.912,1138069.766,628984.952,905172.875],[41925844.039,22581884.999,17189039777.098,37453382892.026,1661165.397,6224215.213,6500919.4,4957659.03,8344499.664,4613907.675,4425206.691,1875237.424,1687088.424,711581.349,924363.772],[44248399.556,24926417.283,18535306298.245,39399894421.146,1110634.061,6500783.105,6156561.346,5554003.762,8819547.524,5850638.115,5231798.259,2045230.152,1506895.805,736996.231,735311.198],[40340087.038,21398815.025,16523728505.246,35838742976.746,1667574.958,6166516.569,6021039.383,5086141.103,7323232.596,5433525.188,4130829.618,2257897.066,1193507.339,275794.622,784028.596],[37742352.044,20465922.311,15637626859.2,31902850966.754,1049484.574,5586133.688,5961899.211,4678912.26,7184576.958,4422906.639,4995570.904,1554347.71,1063860.005,417203.756,827456.338],[40622521.041,22153498.612,16769547411.551,39121343513.853,1116482.569,6792014.715,5560761.529,4999763.616,7464653.695,4827995.187,4744166.34,1872990.736,1494125.411,734892.925,1014674.318],[39786636.845,20988311.474,16233183412.584,33409890199.453,1366860.59,6571007.686,5997725.919,4862731.175,7144999.088,5330721.699,4222918.27,1848470.956,1438420.086,468729.952,534051.423],[37305105.827,19518236.533,15208137710.565,33663140874.166,1161052.706,6059783.669,6220017.543,4346015.376,6670910.268,4709406.18,4226777.347,1392015.669,1278049.139,411189.699,829888.231],[41389446.157,22371253.053,17129745022.895,37853691678.192,1408276.212,5848698.848,6244213.592,5517004.452,8236472.472,5020315.01,4618262.885,1714460.936,1335122.269,465622.065,980997.416],[57617543.323,31548191.068,23845469357.196,52963548120.13,2005838.075,8225496.039,9196373.434,6641644.707,11892556.382,6946561.608,6395791.255,2103842.22,2009447.432,841443.097,1358549.074],[73743655.204,40898683.738,30679249349.502,71971573843.051,2415269.796,10217036.974,11451386.009,8761278.688,14107356.6,9512424.476,8582787.251,3784470.942,2292683.024,1061623.695,1557337.749],[71269240.069,40931941.982,29869613398.116,69144753932.932,2357859.318,9816041.613,9638405.646,8524991.511,13285115.582,9324061.607,9148347.486,3872597.374,2556702.519,913312.767,1831804.646],[72958091.624,40335686.201,30327200873.977,66712914046.026,2358097.513,10535671.182,10906868.419,8821768.31,14069392.642,8255903.984,9260747.112,3350389.357,3432497.238,884234.504,1082521.365],[69503849.533,37488983.669,28655295046.677,65261502192.698,2688552.509,10315317.943,10271626.035,8739369.377,12260235.161,8692658.818,7736697.598,3375655.059,2456953.989,1225732.646,1741050.399],[69747835.401,39431879.047,29018816257.937,63093034776.049,2092773.664,10128008.222,10455220.343,7639954.124,14574340.307,8260858.909,7617905.189,3645547.236,2829082.497,1027734.058,1476410.85],[69495347.614,38510435.979,28990231845.678,66021144909.065,1926901.782,10180640.873,10312543.406,8564825.574,14268546.06,7979570.523,8419815.258,2805694.36,2642244.615,635390.248,1759174.914],[64656593.679,36311335.098,26961587595.636,58685543153.382,2029910.53,9435529.196,8993451.097,7886367.758,13569414.674,7340603.68,7659566.842,3033006.305,2576594.025,664319.287,1467830.286],[64893720.775,36383225.33,27353054552.43,63061104696.297,1793929.365,8348396.568,9906384.434,8461785.077,12314810.55,7906236.117,8500032.191,2806856.218,2197093.489,946959.008,1711237.758],[64621362.1,35651906.92,26939642351.69,58780720318.691,2203435.523,8934717.21,9368215.056,8463087.391,13279301.863,7656525.273,7638698.812,2716786.533,2466436.671,382070.043,1512087.725],[61712146.402,35458126.718,26037045177.181,56103044996.444,1933768.665,7994649.272,8851231.261,7474370.485,12645585.987,7919228.825,7423555.273,3155390.019,2197253.908,1035031.406,1082081.301],[59803985.049,34216218.578,24893715721.831,55818857462.378,1722071.017,9277345.735,8434866.283,6153483.436,12353225.571,7538118.691,7190054.341,2907651.445,2200162.499,902449.524,1124556.507],[57797794.799,32663163.911,24329252343.543,53592228055.503,1634830.91,7557947.045,8757625.052,7184227.88,11556470.055,6307165.736,6967845.765,2869741.251,2433628.236,1079948.29,1448364.578],[55769362.303,30917753.349,23077769326.62,51147104861.688,1567901.401,8732120.379,8102937.106,6448650.067,11595779.406,6772766.499,6310550.033,2617703.125,2079450.423,503280.472,1038223.391],[55536255.737,30492200.389,22951822289.329,52509458167.083,1971777.834,8098090.439,8510841.766,6463345.31,10885750.71,6162996.39,6747962.645,2198667.234,2196423.286,771910.11,1528490.014],[55829628.486,30859552.02,23366613155.732,54293512436.567,1665619.205,7776793.107,7897591.021,7630073.134,10692446.588,6888557.444,6060978.274,2869209.316,1885952.979,814643.309,1647764.11],[52933126.998,29859749.98,22328653128.024,53523163921.323,1325315.858,6891339.812,7925439.492,6931281.857,9252679.832,6892842.144,6892429.791,3137594.098,1613650.811,811592.822,1258960.482],[52544890.941,30430074.943,21914038509.46,50104284041.137,1675848.575,8220608.223,6622059.93,5596299.269,11058918.577,7061185.496,5760299.957,2762566.417,1467457.024,861528.042,1458119.43],[54992387.45,31355221.446,23060533392.772,57652553021.437,1672011.318,7566268.099,8159872.911,6239013.676,10759545.101,6715415.42,7073054.378,2358028.993,2527338.707,818827.304,1103011.543],[51483431.425,29044142.991,21578802310.153,47615483750.399,1629624.192,7253360.903,7055320.503,6500982.836,9870098.484,7145355.695,5448880.484,2432529.372,1856522.792,981599.697,1309156.468],[50463510.608,29309831.218,21338280453.769,52811470858.663,997962.69,7416601.516,6720422.89,6018692.294,9481098.063,6205141.492,6300319.22,2727061.78,2799882.224,656053.201,1140275.237],[47224658.538,27362414.226,19757346948.49,42783118533.952,1353455.095,6877050.685,6699241.909,4932496.623,9818201.686,5717165.968,5836048.674,2491446.567,1912659.508,912794.433,674097.389],[48341282.224,27447354.339,20186961741.456,44129608228.844,1786574.619,6716955.792,6329015.613,6061381.861,9430770.278,5301432.929,5960741.102,2489291.715,2207782.061,993018.286,1064317.967],[47104998.961,26823446.556,19863350723.938,46979157268.968,1093270.492,6193222.542,7369074.534,5625984.837,8900692.928,5973943.867,5656118.629,2540346.675,1665783.01,715618.53,1370942.916],[42591143.538,23255154.027,17517413872.661,35806795656.899,1363134.308,7017486.521,6073669.894,4881698.789,8752324.39,5087379.965,4804716.314,1753166.548,1416635.351,662213.601,778717.857],[43993040.111,25353668.166,18643836348.527,42465006993.13,1366025.998,5415744.168,6229000.531,5628601.248,8197724.693,5998194.6,5566677.559,2206955.672,1792992.718,495222.933,1095899.992],[42564218.456,24454183.787,17789000645.178,42391098642.723,1597941.263,5792244.827,5863071.634,4856776.945,7850411.721,5139931.021,5554406.379,2479535.93,1531529.842,614750.747,1283618.148],[40382500.932,21822563.753,16661192082.789,35718347372.363,1214361.3,6731786.573,5743949.071,4869840.235,7857043.113,5604539.935,3551648.492,1642316.674,1688637.286,611065.466,867312.787],[42969997.357,24724225.745,18061578758.133,43813589672.826,1054579.705,6260865.628,5655804.672,5274521.607,9153307.628,5169393.091,4922366.792,2354231.687,1403436.372,599457.243,1122032.933],[41181977.765,23001343.945,17316261652.928,37022333449.519,1162912.023,5241921.019,6450855.853,5324944.925,8377056.717,4346301.852,5103856.969,2121944.639,1650141.241,554989.53,847052.998],[40325021.593,23258856.83,16938944048.788,36203731075.953,1043225.29,5840541.999,5691089.482,4491307.991,8398274.679,4852751.276,4898882.167,1979875.092,1807930.119,522664.992,798478.506],[39682602.418,22939002.397,16807864812.926,41867716715.984,1102121.515,4976650.303,5578423.757,5086404.447,7338772.017,4631816.501,4904332.934,2256354.022,1729487.194,710994.41,1367245.319],[37624735.59,21917076.809,15751933640.292,35366663934.377,1167224.27,5405216.571,5265658.494,3869559.446,7540090.692,4420376.039,5129777.726,1726847.792,1406469.436,780176.866,913338.258],[37441048.511,21864172.248,15847944974.116,35397243804.523,978700.843,4693250.081,5510953.051,4393972.289,7089938.568,4765603.356,4792055.268,2498727.401,1280076.704,684869.609,752901.343],[38165937.278,21835455.008,15853351288.974,34074002601.054,1076977.642,6057433.078,4937208.066,4258863.484,7578507.826,4942683.424,4489072.243,1943382.96,1810375.794,401468.655,669964.105],[34780876.891,18862098.4,14482821813.563,33564706970.587,918412.144,4830322.183,5876727.023,4293317.141,5957895.976,4886703.897,4366171.364,1157841.026,1114120.419,534090.862,845274.856],[34437462.164,19740132.347,14400021025.561,35556337608.948,1042240.419,5118564.278,4436579.42,4099945.699,6530462.083,4161349.02,4824559.825,1408811.135,1444241.294,258513.368,1112195.623],[34150167.274,19401968.316,14310151854.858,31503024578.644,1209988.501,4754878.62,4637305.158,4146026.679,6799848.674,4418567.252,4097856.929,1447565.982,1241419.843,461445.537,935264.099],[33544325.749,19334886.652,14159597175.681,31342944629.606,1021333.338,4081489.08,5166227.986,3940388.693,6959773.895,3801297.323,4070815.444,1817696.877,1297661.751,623961.699,763679.663],[32770248.224,18970187.672,13828603454.735,29957446556.24,1035913.181,3914176.453,5189830.741,3660140.177,6681577.023,4301853.123,4243734.189,1525117.957,1216613.464,343626.402,657665.513],[30559773.999,17966925.004,12871682488.651,29418730520.573,870113.603,4177146.666,4375170.553,3170418.173,5467991.216,4337224.445,4052979.29,1597839.238,1283900.835,490793.889,736196.091],[30722771.65,17291002.227,12719537292.198,28872601663.256,1026387.099,4720093.753,4315149.59,3370138.981,5935012.361,3329507.799,4159033.826,1500004.337,1072199.594,602059.719,693184.592],[31791142.869,18189940.217,13484668594.29,30392999430.079,940974.898,4072595.781,4368501.84,4219130.133,5718452.937,3841691.794,4054331.765,1788863.118,1660448.636,369836.782,756315.185],[31538675.927,17053238.141,12933795973.023,29445656383.146,1284951.512,4944811.602,4358947.92,3896726.752,5393321.788,3965855.5,3683109.063,1481925.741,1265051.122,330189.004,933785.922],[28927061.225,16508865.327,12260756533.103,26340847872.406,500166.498,3814177.844,4333127.566,3770723.989,5706941.72,3420642.008,3540745.74,1657836.805,1206124.956,426779.658,549794.441],[29322699.274,16936323.382,12489643840.159,31786449562.638,997300.016,3349210.208,3931709.485,4108156.183,5439174.676,3379464.965,3661211.802,1684297.573,1113705.364,522397.515,1136071.489],[27705248.603,16918449.946,11836770901.589,30846296184.388,692357.851,3662008.586,3703193.987,2729238.234,5409506.074,3365742.04,3994145.97,1420201.217,1176150.893,527951.769,1024751.984],[28921241.721,16826087.489,12156886024.77,27030750693.772,956763.248,3857022.378,3853496.843,3427871.763,5517594.511,3912838.234,3745854.762,1268565.376,1158167.858,560479.235,662587.513],[27777291.42,16191534.077,11662594871.711,27622283074.387,767303.253,4107317.481,3625224.861,3085911.747,5842859.089,3109715.246,3648234.942,1093241.033,1239542.653,321398.425,936542.689],[27718270.568,15768564.205,11633412323.163,26330581897.218,954311.343,3683717.425,3804556.264,3507121.331,5165704.327,3329605.028,3476963.456,1254563.218,1401824.743,471269.521,668633.912],[25000303.079,15250817.73,10614766243.119,23654478897.403,878779.602,3388936.794,2798289.126,2683479.826,5381420.314,2847537.46,3508886.32,1298170.505,1240605.129,490529.184,483668.818],[25567865.602,15145859.724,10920608067.344,25951103319.086,432085.978,3266632.474,3620976.594,3102310.833,5416547.095,3012774.076,2820239.274,1358643.673,1353701.222,321077.968,862876.416],[24839723.973,14448341.6,10366989464.751,25141948769.39,701301.188,3946628.64,3167507.228,2575945.316,4326775.546,3174698.03,3303447.96,1386387.034,1145953.572,375863.857,735215.601],[25582449.875,15340884.238,10886083799.379,27892993129.938,914547.134,3338845.688,2922353.113,3065819.702,5027971.354,3741631.081,2829771.692,1167367.277,1337453.897,464937.795,771751.141],[26057716.868,16376831.278,11373883352.516,27896296701.068,498501.65,2697271.117,3592381.876,2892730.948,5453701.489,4065536.043,3328446.086,1542977.091,933332.161,254714.189,798124.22],[24342526.239,14452427.403,10324917946.993,24685196979.134,419841.051,3673440.252,2858931.253,2937886.28,4978068.834,3470006.648,2890353.373,1010928.282,983644.031,503613.364,615812.872],[24455260.031,14207641.844,10401318014.479,24838715808.753,664898.086,2644273.183,3941810.822,2996636.097,4484407.922,2811969.755,3264532.96,1547797.695,1047066.825,341646.538,710220.149],[23092768.854,14106872.986,9915225924.149,23398290006.169,684530.193,3036879.073,2426956.376,2837530.226,4637923.847,2763776.992,3322338.205,1381610.627,946568.697,331172.977,723481.642],[22266219.68,12805266.952,9548594075.104,23248667092.567,363438.322,2563632.234,3673175.777,2860706.395,4311577.794,2474789.397,2903380.053,1053165.01,904955.954,314559.984,842838.761],[20935810.992,12243131.173,8872222360.118,22101893921.061,584842.97,2694635.083,3013227.388,2399974.377,3617601.238,2186603.531,3243727.236,1298131.759,969361.224,327579.177,600127.008],[21461640.137,12963668.027,9194466261.063,21522137856.289,354231.562,2749567.282,3127043.287,2267129.979,3883253.085,3043652.574,2970115.244,1460930.924,695532.674,182584.462,727599.064],[21495038.343,12883047.283,9160094988.337,22489945955.493,531908.839,2824622.564,2869874.64,2385585.018,4649439.774,2513420.577,2874445.628,1349153.175,544486.979,268018.695,684082.453],[20869138.993,12449616.555,8830191955.129,22380550474.081,424571.436,3342541.179,2238275.231,2414134.592,3790872.07,2647538.75,2948385.196,1086539.672,986354.36,230905.794,759020.714],[20831793.468,12807081.719,8965795812.465,21583535770.842,532528.89,2447738.15,2736168.724,2308275.986,4542221.013,2769270.616,2597609.384,989669.465,1027936.818,265479.662,614894.76],[20409112.768,11823182.464,8738545993.357,20886285985.682,308811.549,2445615.468,3148756.915,2682746.372,3748749.864,2508378.84,2696082.682,1014433.7,1014610.724,338792.121,502134.534],[19548088.888,11465683.393,8271944401.882,20807334573.223,746171.98,2215310.155,2889638.438,2231284.922,3600912.036,2272081.76,2292404.027,1234072.774,1091005.552,237539.18,737668.064],[18856144.634,11165336.477,8055166420.407,16675118251.128,381143.549,2345957.445,2698547.344,2265159.818,3862000.181,2317247.3,2207315.286,1415736.787,773117.905,370991.432,218927.586],[17756205.797,10558668.991,7669568812.506,20739875918.431,367780.807,1932799.46,2576028.411,2320928.128,3291459.243,1916787.594,2370990.149,779232.505,1075606.822,499075.789,625516.887],[16873345.978,9417979.196,7098120719.568,15133566998.359,435768.883,1995509.666,2900670.194,2123418.04,3314425.257,2151530.462,1937395.489,675093.259,763235.77,289973.637,286325.321],[16690733.741,10538946.021,7252975143.921,18109244336.445,311513.676,1866966.802,2443531.677,1529775.565,3392025.357,1913403.947,2593659.959,970964.093,865793.249,300872.285,502227.132],[17899522.994,10572443.479,7604243611.157,16303492423.623,510607.782,2001492.587,2725320.767,2089658.38,3216193.252,2390181.773,2303110.553,1097765.599,1028839.699,218023.516,318329.088],[16856006.373,10308546.331,7336016341.827,15863778385.221,406002.868,1738799.241,2318172.022,2084485.912,3574925.645,2179414.529,2580628.703,702558.971,743073.853,184704.675,343239.954],[17130449.485,10326847.053,7285867226.683,19047849746.385,555020.538,2092427.365,2545848.276,1610306.253,3469631.851,2082141.611,2204331.286,1008420.793,600584.983,229074.415,732662.115],[15600228.646,9466356.003,6624780120.23,15357153762.076,435958.553,2213542.263,1895839.187,1588532.641,3038383.633,1925350.739,2167381.524,963590.429,690221.892,184669.317,496758.469],[15181203.657,9682432.226,6666077930.889,15070649438.555,229911.031,1666546.413,1931941.857,1670372.13,3242061.302,2106659.226,2198942.619,680840.155,856502.302,237825.85,359600.773],[15374278.937,9479896.357,6629353616.202,13995564146.298,382257.862,1909992.549,1900599.811,1701532.357,3104374.781,2200786.668,2123374.725,860461.486,741886.691,220038.608,228973.398],[15442266.352,9387969.44,6632571601.405,15782237755.027,217605.828,2288146.658,1881204.82,1667339.607,3028986.985,2090921.608,1906149.887,1028266.654,568391.027,230210.544,535042.734],[15377329.466,9332532.705,6549070071.405,15885636076.573,371597.965,2124836.165,1974290.762,1574071.869,3268636.238,2010723.656,1740788.16,853751.402,734785.02,383373.306,340474.923],[15363603.555,9267436.411,6577783677.261,16648061350.908,373908.423,1895061.559,2204499.45,1622697.712,3161597.267,1896298.318,2041448.123,680326.362,713574.93,139667.757,634523.654],[14189537.861,8693458.964,6143432295.622,14501573642.839,355469.138,1465361.119,1935252.699,1739995.941,2677742.193,2045450.306,1621267.938,879642.09,781798.432,196954.623,490603.383],[14802413.31,8748435.121,6257060970.311,15208811353.743,519339.183,2051357.605,1801258.217,1682023.184,2809994.829,1680823.538,2016231.17,841162.344,601252.795,361946.776,437023.668],[14090977.624,8538667.349,6115272254.145,13112709918.268,218619.05,1798408.861,1658278.114,1877004.251,2388815.144,1988090.665,2444017.87,761663.702,449430.009,174743.386,331906.573],[13483658.608,7884641.056,5721225121.823,13054487654.988,440419.474,1573059.502,1938958.168,1646580.409,2426713.495,1581873.876,1931197.032,679350.483,754532.819,157634.497,353338.853],[12519550.805,7388336.458,5311676637.881,13771901618.904,347936.81,1627713.781,1644396.633,1511167.123,2187313.936,1784802.697,1469214.996,543942.123,662010.282,311788.052,429264.372],[12209113.053,7926324.733,5335794132.265,11628371672.469,221123.759,1479253.698,1386412.63,1195998.233,2584297.749,1934096.12,1638475.49,973916.93,402235.832,126312.362,266990.249],[11886739.217,7511876.973,5170785934.506,11696406589.299,242003.133,1275909.856,1710889.251,1146060.004,2683597.9,1423401.229,1680080.333,693225.765,481139.822,194863.923,355568.001],[11244594.691,6898544.0,4759404582.426,11649297953.658,321798.772,1629895.377,1403622.865,990733.677,2140510.476,1308370.611,1399842.926,713984.263,747196.654,271406.346,317232.725],[11500799.992,7373306.851,4994133112.517,12347174918.175,172198.344,1318870.541,1719345.646,917078.611,2589985.085,1663784.53,1273723.56,637024.056,574408.114,172537.602,461843.904],[10414575.732,6443714.228,4493142974.552,11666673587.837,109014.75,1163966.86,1749553.16,948326.734,2318333.538,1165425.426,1368867.745,587458.778,436872.924,216558.207,350197.61],[10211091.706,6256834.531,4445252030.789,10379385833.371,166588.615,969337.351,1666991.266,1151339.944,2325711.241,1131122.159,1343787.464,600728.616,460522.981,70839.616,324122.454],[10743337.478,6987596.107,4706762426.856,11491737521.906,195385.963,1124170.662,1369157.113,1067027.633,2084183.601,1525888.337,1617359.175,630853.991,480051.877,315974.841,333284.284],[10095884.664,6717245.558,4411659543.522,10524745281.213,206898.905,1141869.439,1334054.51,695816.252,2128446.952,1622963.725,1375975.343,657514.042,395264.504,203896.583,333184.408],[10059611.878,6435171.854,4363046905.994,11348326346.428,319914.755,1179235.136,1126597.698,998692.436,2240960.291,1077390.056,1513053.483,583935.471,394503.326,247815.619,377513.608],[9396269.85,6044962.148,4170133901.186,14592090766.994,134185.764,738716.169,1385472.53,1092933.239,1954891.335,970453.21,1122277.703,661443.596,668658.18,188191.524,479046.6],[9174206.384,5695173.031,3943412798.221,9583460052.526,221297.635,1046388.421,1392582.109,818765.189,1799518.099,1348487.375,1264169.355,468326.303,379677.269,117135.66,317858.97],[9444573.31,6181555.885,4137198538.0,10323207006.332,213296.47,1117098.381,852765.183,1079857.391,2146456.314,1517764.653,986917.001,517237.576,390124.434,274730.813,348325.095],[8994358.443,5746219.208,3941968295.311,9603903071.867,212629.966,1062779.295,960335.192,1012394.782,1872787.449,969491.681,1324967.902,595200.146,437407.998,300862.507,245501.526],[9315923.256,5460736.378,3989175197.533,9264227139.569,177038.159,1051313.129,1438421.734,1188413.857,1594900.91,1343610.796,1295925.062,501400.449,327514.455,83784.092,313600.614],[8678504.952,5645359.705,3810420915.952,11620899501.383,153207.06,1048115.313,771136.145,1060686.729,1700457.549,1224507.414,1227744.043,635932.309,438007.185,161924.995,256786.21],[9186717.675,5807658.624,3930032553.51,10132669985.74,94183.95,1243662.253,1257414.183,783798.664,1639771.947,1389669.108,1592747.133,323737.09,426099.474,64791.311,370842.562],[7500812.624,4261110.598,3196229130.596,8081819568.044,194072.45,732398.665,1340624.048,972606.863,1395549.188,626832.771,989237.408,400735.284,561299.076,77099.457,210357.413],[8509386.865,5341799.927,3674874027.45,8594592632.925,199687.837,1133848.172,933261.946,900788.984,1785329.613,1342406.354,975292.84,433024.784,387865.042,181422.214,236459.079],[7540892.836,4476029.802,3280766380.24,8603904211.751,75821.378,835554.369,1046736.293,1106750.994,1583172.771,825747.524,841024.46,306873.858,568854.379,191252.967,159103.842],[7311467.351,4728723.593,3272087154.765,8170642971.233,104879.895,590715.678,873495.597,1013652.588,1363473.374,1000341.533,1003702.913,552880.004,336755.542,250306.029,221264.198],[7184699.47,4427390.244,3133619538.06,7403351317.043,74995.914,877354.313,919074.969,885884.03,1121155.407,930967.736,1017161.373,490048.922,527846.164,183815.595,156395.047],[6504183.708,4211859.444,2906231143.94,7855928716.607,0.0,511176.4,1170822.081,610325.782,1083483.52,1062723.561,845303.414,269415.407,495520.888,111223.298,344189.357],[6263873.835,4019166.129,2845951620.558,5957524797.232,16933.779,354831.238,950540.856,922401.833,1332375.61,839713.643,967908.519,316823.978,400206.001,100414.255,61724.123],[6501191.715,4260487.895,2887784202.249,7852282981.726,63375.779,649262.358,808460.122,719605.562,1301853.819,955308.151,958832.725,505693.368,197528.33,126596.194,214675.31],[5973151.604,4191591.261,2683039214.005,6427383227.865,103803.707,556356.419,617459.268,503940.95,1287924.993,1056412.892,808061.674,495153.155,237478.12,192325.451,114234.975],[5673897.074,3641991.283,2553846657.021,5731885947.166,32434.099,463960.558,742888.667,792622.467,1188683.065,591668.769,920353.288,424757.482,332292.328,42590.83,141645.521],[5939782.6,4088560.059,2654608785.067,7782810285.473,52157.707,686740.201,464784.916,647539.718,1248513.313,1020338.285,706426.501,339340.973,396602.678,28670.879,348667.43],[5815512.268,3703668.04,2568514713.511,5586095453.891,127032.831,535995.532,572736.844,876079.022,1215024.027,895286.586,854353.092,315096.25,195354.563,75014.011,153539.511],[5135320.026,3225250.96,2220662147.059,4752018517.739,132729.435,547723.402,729021.626,500594.604,932522.72,692698.667,864244.586,318621.162,234322.722,73666.537,109174.566],[5053574.232,3267040.411,2201309961.918,5078189611.145,74278.005,773300.137,416298.628,522657.051,1063129.534,749204.565,700868.699,221514.375,244260.104,134536.683,153526.451],[4420910.07,2840070.437,1942428636.253,4780114258.347,43857.364,484013.97,653153.005,399815.294,820343.157,615940.9,485450.836,293905.033,351306.653,120857.438,152266.418],[3880991.406,2377572.17,1688302418.083,4751073215.491,44184.211,390088.54,569766.916,499379.571,707238.858,523134.673,574419.068,97749.97,168501.995,131823.774,174703.831],[4256866.091,2762874.655,1829000306.246,5194198244.107,43718.926,735396.849,335102.743,379772.918,1011037.161,489648.73,633052.605,115660.91,197213.384,51121.46,265140.404],[4116661.507,2581404.617,1813944987.109,4200657408.957,17846.785,454514.322,637124.705,425771.078,856892.754,610061.744,369896.444,247815.23,197553.978,200476.184,98708.282],[3832386.006,2711907.823,1736822395.27,5384497642.206,38783.69,345095.366,361542.292,375056.835,967741.641,410806.052,375868.724,339490.603,321315.08,79542.769,217142.955],[3617613.65,2259857.066,1572534809.365,3742882586.613,79683.596,457104.964,400633.047,420334.976,585484.361,468515.461,589896.687,274934.617,153808.05,60303.838,126914.052],[3916619.129,2521370.188,1720225095.924,4270180881.817,219912.238,202526.679,514298.011,458512.012,833240.091,523566.185,499838.346,267404.2,140218.085,99089.643,158013.639],[3636308.167,2395198.93,1628683248.817,3306766919.815,20090.749,299323.236,457234.93,464460.322,949436.305,643642.105,369153.598,110940.281,217807.099,42438.863,61780.679],[3474169.213,2419573.561,1555366016.036,6346156892.839,89193.469,301050.57,359573.575,304778.038,480764.835,468976.956,758684.072,232598.135,190317.494,105932.006,182300.063],[2994247.655,1794132.806,1268215083.381,2976598546.174,0.0,465999.656,455933.272,278181.921,817288.336,225130.029,322585.558,82152.686,278960.898,0.0,68015.299],[2840172.156,1896047.618,1278376039.621,3611575608.428,0.0,235827.249,454206.559,254090.73,757036.665,184532.177,461778.847,132867.903,103201.564,67425.546,189204.916],[2778598.683,1925003.661,1251747763.11,3021217367.051,48707.98,217407.748,343263.73,244215.564,569886.146,289906.094,513821.041,281149.205,125168.723,58978.345,86094.107],[2355899.648,1846141.948,1103575250.945,2322720535.258,0.0,98512.218,317314.4,93931.081,721930.825,328251.675,501166.506,92567.695,109364.432,92860.815,0.0],[2122865.969,1364897.325,938017779.549,2432930184.451,25645.5,221293.232,310218.51,200811.402,349475.625,259950.21,287257.583,174706.002,167134.885,65384.512,60988.508],[3539985.059,1961388.049,1455157963.886,4226950254.745,134774.901,651076.142,410879.057,381866.909,566294.528,258630.371,601534.54,160219.653,139065.062,41171.694,194472.201],[4097051.317,2550702.344,1798241411.557,4105508049.982,62582.368,424271.152,532420.256,527075.198,610307.637,705024.776,490650.925,248815.135,317554.702,107545.947,70803.223],[2906875.239,1850976.498,1267852372.188,2896286417.572,40933.186,246493.211,504716.489,263755.855,408670.723,411310.39,674441.79,120889.136,110438.313,50204.151,75021.995],[3977298.689,2583962.108,1777725972.03,3641844977.046,57903.247,341075.354,495645.843,498712.137,850090.775,600862.54,629420.615,218190.723,204508.125,13577.493,67311.837],[2892246.829,1968588.373,1311500305.384,2554588021.332,0.0,227150.964,427184.807,269322.685,785212.09,590284.19,287828.999,133314.975,44701.578,71511.591,55734.951],[2234914.993,1380408.331,1013506118.106,2063379248.921,0.0,178177.861,286473.768,389855.033,543381.445,359753.926,179987.965,181143.839,43361.058,45886.015,26894.083],[1889632.636,1069744.267,831362167.99,1283050655.268,0.0,203442.26,270067.38,346378.73,545713.233,290209.432,164610.014,0.0,34505.164,34706.424,0.0],[1928273.07,1003548.254,808650776.483,1468614226.648,69975.683,223468.18,264415.477,366865.477,413780.37,145078.12,212264.272,137847.588,51362.013,27263.171,15952.72],[1666172.201,1074314.568,724894818.216,1482385715.97,0.0,201242.244,255883.859,134731.53,294224.093,313723.573,258265.443,111337.812,57170.813,0.0,39592.835],[1737004.445,1147790.037,812675514.446,2045174426.564,0.0,45745.699,263105.378,280363.333,361605.192,214819.011,277929.894,59934.302,141603.945,0.0,91897.693],[1056077.8,829308.405,488777266.815,1594026422.459,0.0,93454.986,77330.684,55983.726,223440.6,134236.012,212801.443,120746.98,73734.247,0.0,64349.124],[1088482.902,794314.149,500183652.851,1172527183.925,0.0,90972.076,107231.794,95964.884,176114.787,241348.176,132255.32,93297.414,126451.683,24846.768,0.0],[887147.791,364958.176,353191428.646,653377923.315,0.0,159203.289,206824.171,156162.156,125216.434,58913.122,88270.452,0.0,92558.168,0.0,0.0],[568531.61,261994.956,230459431.02,355731502.486,28827.962,107727.39,75923.218,94058.085,122891.206,25960.954,76091.312,15952.72,21098.764,0.0,0.0],[378014.41,302626.998,178703529.351,472693223.669,0.0,21657.579,33639.084,20090.749,130706.437,59530.575,63914.892,0.0,0.0,20090.749,28384.345],[529830.146,289529.085,215741904.797,558420297.465,0.0,132126.565,50483.478,57691.018,46787.091,92263.348,73633.487,0.0,0.0,76845.16,0.0],[372981.376,164077.935,132204154.582,234630302.822,0.0,117218.091,72939.881,18745.469,17979.935,80660.142,37506.093,0.0,27931.765,0.0,0.0],[444238.418,226007.519,188563212.886,263235884.513,0.0,82527.818,24846.768,110856.313,126541.318,49908.171,28741.78,20816.25,0.0,0.0,0.0],[43718.926,43718.926,22296652.222,42625952.778,0.0,0.0,0.0,0.0,0.0,43718.926,0.0,0.0,0.0,0.0,0.0],[120489.952,50979.726,52869908.427,74738658.193,0.0,0.0,0.0,69510.226,19649.633,0.0,31330.093,0.0,0.0,0.0,0.0],[80923.364,30087.278,25874713.924,26446372.214,0.0,50836.085,0.0,0.0,30087.278,0.0,0.0,0.0,0.0,0.0,0.0],[115120.884,65317.358,46005216.412,76871700.035,0.0,33547.672,16255.854,0.0,0.0,30209.412,35107.946,0.0,0.0,0.0,0.0],[53025.958,23693.395,20971397.938,33647364.089,0.0,0.0,29332.563,0.0,0.0,0.0,23693.395,0.0,0.0,0.0,0.0],[71017.113,39592.835,31310383.169,38041165.046,0.0,0.0,31424.278,0.0,39592.835,0.0,0.0,0.0,0.0,0.0,0.0],[17473.49,0.0,7164130.729,7164130.729,0.0,0.0,0.0,17473.49,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[115535.688,115535.688,58923200.833,133900873.573,0.0,0.0,0.0,0.0,0.0,0.0,115535.688,0.0,0.0,0.0,0.0],[82107.682,14621.614,33335195.529,38511246.722,0.0,16255.854,0.0,51230.215,0.0,14621.614,0.0,0.0,0.0,0.0,0.0],[39511.154,0.0,19716065.681,19716065.681,0.0,0.0,0.0,39511.154,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[40057.887,40057.887,20429522.128,28371690.77,0.0,0.0,0.0,0.0,25960.954,14096.932,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[23798.171,23798.171,12137067.394,35649660.7,0.0,0.0,0.0,0.0,0.0,0.0,23798.171,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]]},"edges":[128,256,384,510,768,1024,1536,2048,3072,4096]};
+const G = D.grid, EDGES = D.edges;
+const st = {i: G.indexOf(3), mode: "even", p: "all"};
+const $ = id => document.getElementById(id);
+function rEven(x){x=Math.min(Math.max(x,0),5);const f=Math.floor(x),d=x-f;if(d>0.5)return f+1;if(d<0.5)return f;return f%2===0?f:f+1;}
+function rUp(x){x=Math.min(Math.max(x,0),5);return Math.floor(x+0.5);}
+const RF = {even:rEven, up:rUp, none:x=>x};
+function pages(x){if(x>=1e9)return (x/1e9).toFixed(2)+" billion";if(x>=1e8)return Math.round(x/1e6)+" million";if(x>=1e6)return (x/1e6).toFixed(1)+" million";return Math.round(x).toLocaleString("en-GB");}
+function pc(x,dec){return x.toFixed(dec)+"%";}
+function compute(){
+  const t=G[st.i], R=RF[st.mode], dist=D.dist[st.p], L=D.len[st.p];
+  let total=0,stay=0,through=0,W=0,Wl=0,Rd=0,Tt=0;const hist=new Array(EDGES.length+1).fill(0);
+  const cls=[];
+  for(let j=0;j<G.length;j++){const v=G[j],x=dist[j];total+=x;const s=R(v)>=t;
+    let c="go";if(s){stay+=x;if(v<t){through+=x;c="band";}else c="stay";}
+    if(st.mode!=="none"&&v===Math.ceil(t)-0.5)c="tie";cls.push(c);
+    if(s){const a=L[j];W+=a[0];Wl+=a[1];Rd+=a[2];Tt+=a[3];for(let b=0;b<hist.length;b++)hist[b]+=a[4+b];}}
+  const mid=Math.ceil(t)-0.5,mj=G.indexOf(mid),tie=(st.mode!=="none"&&mj>=0)?dist[mj]:0,tieStays=(st.mode!=="none")&&R(mid)>=t;
+  return {t,total,stay,go:total-stay,through,tie,tieStays,mid,long:W?Wl/W*100:0,read:Tt?Rd/Tt*100:0,hist,cls};
 }
-const GRID  = parseCSV(GRID_CSV);
-const DUMPS = parseCSV(DUMP_CSV);
-
-
-const TOT_D = GRID.reduce((a, r) => a + r.docs, 0);
-const TOT_T = GRID.reduce((a, r) => a + r.tokens, 0);
-const SHIPPED_CUT = 2.5, NOMINAL = 3.0;
-const IDX_25 = GRID.findIndex(r => r.score === SHIPPED_CUT);
-
-/* ---- formatting ---- */
-const fi = n => n.toLocaleString("en-GB");
-const f1 = n => n.toFixed(1);
-const big = n => n >= 1e9 ? (n / 1e9).toFixed(2) + "bn"
-               : n >= 1e6 ? (n / 1e6).toFixed(2) + "m"
-               : fi(n);
-
-/* ---- state ---- */
-const S = { idx: IDX_25, rule: "even", weight: "docs", scale: "linear", tser: "sampled", tover: "off" };
-
-/* ---- the model: what a given cut and rule retain ----
-   A document is admitted if it scores at least the cut. The rounding rule changes one
-   thing and one thing only: a document sitting exactly on the cut. Half-up always keeps
-   it. Half-to-even drops it when the cut is a half-integer whose lower neighbour is even,
-   which on this grid is 2.5 and 4.5, and 2.5 is the boundary the shipped filter uses.
-   At every other cut the two rules agree, and the toggle correctly does nothing.        */
-const isEvenTie = cut => Math.abs(cut % 1) === 0.5 && Math.floor(cut) % 2 === 0;
-const ruleBites = (cut, rule) => rule === "even" && isEvenTie(cut);
-function keptAt(cut, rule){
-  return ruleBites(cut, rule) ? (r => r.score > cut) : (r => r.score >= cut);
+const PERIOD={all:"all 110 crawls",old:"the 94 crawls of 2013 to 2023",new:"the 16 crawls of 2024 and 2025"};
+function render(){
+  const r=compute(), paper=(r.t===3&&st.mode==="even"), first=paper&&st.p==="all";
+  $("cutval").textContent=String(r.t);
+  $("state").textContent= first ? "This first state shows the paper's figures for all 110 crawls: cutoff 3, rounded as the filter does it. Counts of the pages that stay and go are exact; the others are estimates."
+    : paper ? "At cutoff 3 with the filter's rounding the paper gives these shares for "+PERIOD[st.p]+". Page counts are estimates."
+    : "Worked out from the same tables, not discussed in the paper. Page counts are estimates.";
+  const share=(x)=>first?"":pc(x/r.total*100,1)+" ";
+  $("v-stay").textContent=pages(r.stay); $("s-stay").textContent=first?"of the "+pages(r.total)+" pages of FineWeb-Edu-score-2 in all 110 crawls (exact count)":share(r.stay)+"of the "+pages(r.total)+" pages of FineWeb-Edu-score-2 in "+PERIOD[st.p];
+  $("v-go").textContent=pages(r.go); $("s-go").textContent=first?"the other pages of FineWeb-Edu-score-2 (exact count)":share(r.go)+"of those pages";
+  $("v-through").textContent=(st.mode==="none"||r.stay===0)?"none":pages(r.through); $("s-through").textContent=st.mode==="none"?"without rounding no page passes below the cutoff":r.stay===0?"no page stays at this cutoff":pc(r.through/r.stay*100,1)+" of the pages that stay; their score lies below the cutoff";
+  if(st.mode==="none"||r.tie===0){$("v-tie").textContent="none";$("s-tie").textContent=st.mode==="none"?"without rounding there is no tie":"no page has the score "+r.mid;}
+  else{$("v-tie").textContent=pages(r.tie);$("s-tie").textContent="pages at exactly "+r.mid+"; "+(r.tieStays?"this rounding keeps them":"this rounding sends them down")+" (estimate)";}
+  if(r.stay===0){$("v-long").textContent="none";$("v-read").textContent="none";}
+  else{$("v-long").textContent=st.p==="all"?"about "+r.long.toFixed(0)+"%":pc(r.long,1); $("v-read").textContent=st.p==="all"?"about "+r.read.toFixed(0)+"%":pc(r.read,1);}
+  drawScores(r); drawLengths(r, first);
 }
-function tally(cut, rule){
-  const k = keptAt(cut, rule);
-  let kd = 0, kt = 0, bd = 0, bt = 0;          // kept, and kept-below-nominal
-  for (const r of GRID){
-    if (!k(r)) continue;
-    kd += r.docs; kt += r.tokens;
-    if (r.score < NOMINAL){ bd += r.docs; bt += r.tokens; }
-  }
-  const at = GRID.find(r => r.score === cut);
-  return { kd, kt, bd, bt, onCut: at ? at.docs : 0, onCutTok: at ? at.tokens : 0 };
+function fk(s){const w=s.getBoundingClientRect().width||1000;return Math.min(2.6,Math.max(1,1000/w*0.75));}
+function svg(tag,attrs,parent){const e=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e;}
+function drawScores(r){
+  const s=$("chart");s.textContent="";const W=1000,H=320,L=50,B=36,T=12,raw=D.dist[st.p];
+  const dist=raw.map((x,j)=>{const lo=j>0?(G[j]-G[j-1])/2:(G[1]-G[0])/2,hi=j<G.length-1?(G[j+1]-G[j])/2:(G[j]-G[j-1])/2;return x/(lo+hi);});const mx=Math.max(...dist);
+  const x0=G[0],x1=G[G.length-1],X=v=>L+(v-x0)/(x1-x0)*(W-L-12),bw=Math.max(1.2,(W-L-12)/G.length*0.9);
+  const col={go:"var(--go)",band:"var(--band)",stay:"var(--stay)",tie:"var(--tie)"};
+  for(let j=0;j<G.length;j++){const h=dist[j]/mx*(H-B-T);svg("rect",{x:X(G[j])-bw/2,y:H-B-h,width:bw,height:Math.max(h,0),fill:col[r.cls[j]]},s);}
+  svg("line",{x1:L,y1:H-B,x2:W-12,y2:H-B,stroke:"var(--line)"},s);
+  const k=fk(s);
+  for(let v=2;v<=5;v++){if(v<x0||v>x1)continue;svg("line",{x1:X(v),y1:H-B,x2:X(v),y2:H-B+5,stroke:"var(--muted)"},s);const tx=svg("text",{x:X(v),y:H-B+8+12*k,"text-anchor":"middle","font-size":String(14*k),fill:"var(--muted)"},s);tx.textContent=String(v);}
+  const cx=X(r.t);svg("line",{x1:cx,y1:T,x2:cx,y2:H-B,stroke:"var(--accent)","stroke-dasharray":"5 4","stroke-width":"2"},s);
+  const lt=svg("text",{x:Math.min(cx+6,W-150*k),y:T+14*k,"font-size":String(14*k),fill:"var(--accent)"},s);lt.textContent="cutoff "+r.t;
+  const yl=svg("text",{x:8,y:T+10*k,"font-size":String(13*k),fill:"var(--muted)"},s);yl.textContent="pages";
 }
-const SHIPPED = tally(SHIPPED_CUT, "even");
-
-/* ---- render: numbers ---- */
-function renderNumbers(){
-  const cut = GRID[S.idx].score, t = tally(cut, S.rule);
-  const docs = S.weight === "docs";
-  const kept = docs ? t.kd : t.kt, tot = docs ? TOT_D : TOT_T;
-  const below = docs ? t.bd : t.bt;
-  const unit = docs ? "documents" : "tokens";
-
-  document.getElementById("cutval").textContent = String(cut);
-  document.getElementById("cutnote").textContent =
-    cut === SHIPPED_CUT ? "as shipped: the effective boundary"
-    : cut === NOMINAL   ? "the threshold as documented"
-    : "grid point " + (S.idx + 1) + " of " + GRID.length;
-
-  document.getElementById("t-kept").textContent = fi(kept);
-  document.getElementById("t-kept-l").textContent = unit + " retained";
-  document.getElementById("t-kept-x").textContent = f1(kept / tot * 100) + "% of the sample";
-
-  document.getElementById("t-below").textContent = kept ? f1(below / kept * 100) + "%" : "0%";
-  document.getElementById("t-below-x").textContent = fi(below) + " " + unit;
-
-  const onCut = docs ? t.onCut : t.onCutTok;
-  document.getElementById("t-tie").textContent = fi(onCut);
-  document.getElementById("t-tie-l").textContent = unit + " sit exactly on the cut";
-  document.getElementById("t-tie-x").textContent = !onCut ? "no grid point at this value"
-    : ruleBites(cut, S.rule) ? "cut: half-to-even rounds them down"
-    : isEvenTie(cut) ? "kept: half-up rounds them up"
-    : "kept, and both rounding rules agree here";
-
-  const base = docs ? SHIPPED.kd : SHIPPED.kt, d = kept - base;
-  document.getElementById("t-vs").textContent = (d > 0 ? "+" : d < 0 ? "−" : "") + big(Math.abs(d));
-  document.getElementById("t-vs").className = d === 0 ? "" : "";
-  document.getElementById("t-vs-x").textContent = d === 0 ? "identical to the shipped filter"
-    : f1(Math.abs(d) / base * 100) + "% " + (d > 0 ? "more" : "fewer") + " than shipped";
-
-  document.getElementById("spot").innerHTML =
-    "At a raw cut of <b>" + cut + "</b> with " + (S.rule === "up" ? "half-up" : "half-to-even") +
-    " rounding, <b>" + fi(t.kd) + "</b> documents are retained, <b>" + f1(t.kd / TOT_D * 100) +
-    "%</b> of the sample, carrying <b>" + big(t.kt) + "</b> tokens. Of those documents <b>" +
-    (t.kd ? f1(t.bd / t.kd * 100) : "0") + "%</b> scored below the documented 3." +
-    "<span class='tiny'>The shipped filter retains " + fi(SHIPPED.kd) + " documents and " +
-    f1(SHIPPED.bd / SHIPPED.kd * 100) + "% of them were admitted by rounding. " +
-    "Its own description mentions none of this.</span>";
-
-  const tie = GRID.find(r => r.score === SHIPPED_CUT), tie45 = GRID.find(r => r.score === 4.5);
-  const halfUpKeeps = SHIPPED.kd + tie.docs;
-  document.getElementById("tiespot").innerHTML =
-    "<b>" + fi(tie.docs) + "</b> documents score exactly 2.5. They carry " + big(tie.tokens) +
-    " tokens, they are <b>" + (tie.docs / TOT_D * 100).toFixed(2) + "%</b> of the sample, and they are <b>" +
-    f1(tie.docs / halfUpKeeps * 100) + "%</b> of everything half-up rounding would have retained. " +
-    "The shipped filter cuts every one of them." +
-    "<span class='tiny'>A further " + fi(tie45.docs) + " documents sit exactly on 4.5, where the same rule " +
-    "labels them 4 rather than 5. That one changes no admission, because both integers clear 3. " +
-    "Across the whole sample, half-up reproduces the shipped <code>int_score</code> for 99.4494% of documents, " +
-    "and the 0.5506% it misses are these two grid points.</span>";
+function drawLengths(r, first){
+  const s=$("lchart");s.textContent="";const W=1000,H=280,L=20,B=44,T=34,n=r.hist.length,tot=r.hist.reduce((a,b)=>a+b,0)||1;
+  const bw=(W-2*L)/n,mx=Math.max(...r.hist)/tot||1;
+  const k=fk(s),narrow=k>1.3;
+  const lab=narrow?["128","256","384","510","768","1k","1.5k","2k","3k","4k","more"]:["up to 128","129 to 256","257 to 384","385 to 510","511 to 768","769 to 1,024","1,025 to 1,536","1,537 to 2,048","2,049 to 3,072","3,073 to 4,096","more"];
+  for(let b=0;b<n;b++){const h=r.hist[b]/tot/mx*(H-B-T-14);const x=L+b*bw+4;svg("rect",{x:x,y:H-B-h,width:bw-8,height:Math.max(h,0),fill:b<4?"var(--stay)":"var(--band)"},s);
+    const tx=svg("text",{x:x+(bw-8)/2,y:H-B+6+11*k,"text-anchor":"middle","font-size":String(11*k),fill:"var(--muted)"},s);tx.textContent=lab[b];
+    if(!first&&r.stay>0&&!narrow){const pv=svg("text",{x:x+(bw-8)/2,y:H-B-h-4,"text-anchor":"middle","font-size":String(11*k),fill:"var(--muted)"},s);pv.textContent=(r.hist[b]/tot*100).toFixed(0)+"%";}}
+  const cx=L+4*bw;svg("line",{x1:cx,y1:T,x2:cx,y2:H-B,stroke:"var(--accent)","stroke-dasharray":"5 4","stroke-width":"2"},s);
+  const t2=svg("text",{x:narrow?W-8:cx+6,y:6+13*k,"text-anchor":narrow?"end":"start","font-size":String(13*k),fill:"var(--accent)"},s);t2.textContent=narrow?"510 tokens":"510 tokens: the classifier reads up to here";
+  if(!narrow){const t3=svg("text",{x:W/2,y:H-6,"text-anchor":"middle","font-size":String(12*k),fill:"var(--muted)"},s);t3.textContent="length in tokens; share of the pages that stay";}
 }
-
-/* ---- render: distribution ----
-   The x axis is in score units, not grid-point index, and each bar is exactly as wide as
-   the gap to the next representable value. That gap is 0.0078125 below 2, 0.015625 from 2
-   to 4 and 0.03125 above 4, so the bars visibly widen twice. Each wider bar collects the
-   documents of two narrower ones, which is why the counts step up at 2 and at 4.        */
-const DIST = document.getElementById("dist");
-const gridStep = s => s < 2 ? 0.0078125 : s < 4 ? 0.015625 : 0.03125;
-const S0 = 1.5, S1 = 5.3125;                      // 5.28125 plus its own step
-function niceTicks(vmax){
-  const p = Math.pow(10, Math.floor(Math.log10(vmax)));
-  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => vmax / s <= 5);
-  const out = []; for (let v = 0; v <= vmax; v += step) out.push(v);
-  return out;
-}
-function renderDist(){
-  const W = 960, H = 300, L = 62, R = 12, T = 14, B = 34;
-  const pw = W - L - R, ph = H - T - B;
-  const cut = GRID[S.idx].score, k = keptAt(cut, S.rule);
-  const docs = S.weight === "docs";
-  const vmax = Math.max(...GRID.map(r => docs ? r.docs : r.tokens));
-  const lg = S.scale === "log";
-  const y = v => lg ? (v <= 0 ? ph : ph - Math.log10(v + 1) / Math.log10(vmax + 1) * ph)
-                    : ph - v / vmax * ph;
-  const sx = s => L + (s - S0) / (S1 - S0) * pw;
-  const wid = s => Math.max(1.2, gridStep(s) / (S1 - S0) * pw - 0.35);
-
-  let bars = "";
-  GRID.forEach((r, i) => {
-    const v = docs ? r.docs : r.tokens;
-    const cls = !k(r) ? "bar-cut" : (r.score < NOMINAL ? "bar-band" : "bar-keep");
-    const h = Math.max(0.5, ph - y(v));
-    bars += `<rect x="${sx(r.score).toFixed(2)}" y="${(T + y(v)).toFixed(2)}" width="${wid(r.score).toFixed(2)}" height="${h.toFixed(2)}" class="${cls}" data-i="${i}"><title>${r.score}: ${fi(r.docs)} documents</title></rect>`;
-  });
-
-  let ticks = "";
-  [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].forEach(v => {
-    ticks += `<line x1="${sx(v)}" y1="${T + ph}" x2="${sx(v)}" y2="${T + ph + 5}" class="axis-line"/>` +
-             `<text x="${sx(v)}" y="${T + ph + 18}" text-anchor="middle" font-size="11" class="axis-text">${v}</text>`;
-  });
-  let grid = "";
-  (lg ? [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9].filter(v => v <= vmax) : niceTicks(vmax))
-    .forEach(v => {
-      const yy = T + y(v);
-      grid += `<line x1="${L}" y1="${yy}" x2="${L + pw}" y2="${yy}" class="axis-line"/>` +
-              `<text x="${L - 8}" y="${yy + 4}" text-anchor="end" font-size="10.5" class="axis-text">${v ? big(v) : 0}</text>`;
-    });
-
-  // The marker sits on the side of the cut bar that the rounding rule puts it on: flip the
-  // rule at 2.5 and the line steps across one bar, which is the whole tie cohort moving.
-  const cx = sx(cut) + (ruleBites(cut, S.rule) ? wid(cut) + 0.35 : 0);
-  const mark = `<line x1="${cx.toFixed(2)}" y1="${T - 6}" x2="${cx.toFixed(2)}" y2="${T + ph}" stroke="var(--bg)" stroke-width="3.5" opacity=".85"/>` +
-    `<line x1="${cx.toFixed(2)}" y1="${T - 6}" x2="${cx.toFixed(2)}" y2="${T + ph}" stroke="var(--tie)" stroke-width="1.5" stroke-dasharray="4 3"/>` +
-    `<text x="${cx.toFixed(2)}" y="${T - 10}" text-anchor="${cut > 4.7 ? "end" : "middle"}" font-size="11.5" font-weight="bold" fill="var(--tie)">cut ${cut}</text>`;
-
-  DIST.innerHTML = `<g>${grid}${bars}${ticks}${mark}` +
-    `<line x1="${L}" y1="${T + ph}" x2="${L + pw}" y2="${T + ph}" class="axis-line"/>` +
-    `<text x="${L + pw / 2}" y="${H - 2}" text-anchor="middle" font-size="11.5" class="axis-text">raw classifier score (bfloat16 grid, 233 occupied values)</text></g>`;
-}
-DIST.addEventListener("mousemove", e => {
-  const t = e.target.closest("rect"); if (!t) return;
-  const r = GRID[+t.dataset.i];
-  document.getElementById("hov").innerHTML =
-    "score <b>" + r.score + "</b> &nbsp; " + fi(r.docs) + " documents (" +
-    (r.docs / TOT_D * 100).toFixed(3) + "% of the sample) &nbsp; " + big(r.tokens) +
-    " tokens &nbsp; shipped int_score <b>" + r.int_score + "</b>";
-});
-
-/* ---- render: trend ---- */
-const TREND = document.getElementById("trend");
-function renderTrend(){
-  const W = 960, H = 320, L = 52, R = 46, T = 16, B = 40;
-  const pw = W - L - R, ph = H - T - B;
-  const rows = DUMPS;
-  const yr = d => +String(d).match(/CC-MAIN-(\d{4})/)[1];
-  const trunc = rows.map(r => r.trunc_pct);
-  const lo = 44, hi = 66;
-  const y = v => T + ph - (v - lo) / (hi - lo) * ph;
-  const x = i => L + (rows.length === 1 ? pw / 2 : i / (rows.length - 1) * pw);
-
-  let grid = "";
-  for (let v = 45; v <= 65; v += 5){
-    grid += `<line x1="${L}" y1="${y(v)}" x2="${L + pw}" y2="${y(v)}" class="axis-line"/>` +
-            `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="10.5" class="axis-text">${v}%</text>`;
-  }
-  // year ticks
-  let ticks = "", seen = new Set(), y0 = yr(rows[0].dump);
-  rows.forEach((r, i) => {
-    const yy = yr(r.dump);
-    if (seen.has(yy) || (yy - y0) % 2) return; seen.add(yy);
-    ticks += `<line x1="${x(i)}" y1="${T + ph}" x2="${x(i)}" y2="${T + ph + 5}" class="axis-line"/>` +
-             `<text x="${x(i)}" y="${T + ph + 18}" text-anchor="middle" font-size="11" class="axis-text">${yy}</text>`;
-  });
-
-  const path = trunc.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join(" ");
-  let dots = rows.map((r, i) =>
-    `<circle cx="${x(i).toFixed(1)}" cy="${y(r.trunc_pct).toFixed(1)}" r="3" fill="${r.partitioned === "True" ? "var(--bg-card)" : "var(--navy)"}" stroke="var(--navy)" stroke-width="1.2" data-i="${i}"/>`).join("");
-
-  // least squares fit over index, drawn as the trend
-  const n = trunc.length, mx = (n - 1) / 2, my = trunc.reduce((a, b) => a + b, 0) / n;
-  let sxy = 0, sxx = 0;
-  trunc.forEach((v, i) => { sxy += (i - mx) * (v - my); sxx += (i - mx) ** 2; });
-  const b1 = sxy / sxx, fit = i => my + b1 * (i - mx);
-  const fitline = `<line x1="${x(0)}" y1="${y(fit(0))}" x2="${x(n - 1)}" y2="${y(fit(n - 1))}" stroke="var(--tie)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
-
-  // optional second axis: rounded-in share of all documents
-  let second = "";
-  if (S.tover === "on"){
-    const rlo = 11, rhi = 14;
-    const ry = v => T + ph - (v - rlo) / (rhi - rlo) * ph;
-    second = `<path d="${DUMPS.map((r, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + ry(r.rounded_in_pct).toFixed(1)).join(" ")}" fill="none" stroke="var(--good)" stroke-width="1.6"/>`;
-    for (let v = 11; v <= 14; v++){
-      second += `<text x="${L + pw + 8}" y="${ry(v) + 4}" font-size="10.5" fill="var(--good)">${v}%</text>`;
-    }
-    second += `<text x="${L + pw + 8}" y="${T - 4}" font-size="10.5" fill="var(--good)">rounded-in</text>`;
-  }
-
-  TREND.innerHTML = `<g>${grid}${fitline}<path d="${path}" fill="none" stroke="var(--navy)" stroke-width="1.6"/>${dots}${second}${ticks}` +
-    `<line x1="${L}" y1="${T + ph}" x2="${L + pw}" y2="${T + ph}" class="axis-line"/>` +
-    `<text x="${L + pw / 2}" y="${H - 4}" text-anchor="middle" font-size="11.5" class="axis-text">Common Crawl snapshot, in order</text></g>`;
-
-  const first = trunc[0], last = trunc[n - 1];
-  const r = (() => { // Pearson r against year
-    const ys = rows.map(d => yr(d.dump));
-    const myy = ys.reduce((a, b) => a + b, 0) / n;
-    let num = 0, d1 = 0, d2 = 0;
-    ys.forEach((v, i) => { num += (v - myy) * (trunc[i] - my); d1 += (v - myy) ** 2; d2 += (trunc[i] - my) ** 2; });
-    return num / Math.sqrt(d1 * d2);
-  })();
-  const retained = METRICS.populations.retained;
-  document.getElementById("tcap").innerHTML =
-    "All sampled documents across " + rows.length + " snapshots, 2,000 per snapshot: " +
-    fi(rows[0].truncated) + "/" + fi(rows[0].n_tok) + " (" + f1(first) + "%) truncated in the first snapshot, " +
-    fi(rows[n - 1].truncated) + "/" + fi(rows[n - 1].n_tok) + " (" + f1(last) + "%) in the last; Pearson r with year +" + r.toFixed(3) +
-    ". Among retained documents, " + fi(retained.truncated) + "/" + fi(retained.n) + " (" + f1(retained.truncated_pct) +
-    "%) exceed the content budget. The visible prefixes contain " + fi(retained.visible_content_tokens) + "/" + fi(retained.content_tokens) +
-    " content tokens (" + f1(retained.visible_pct) + "%), N = " + fi(retained.n) + " retained documents. Special tokens are excluded. The dashed line fits snapshot order.";
-
-}
-TREND.addEventListener("mousemove", e => {
-  const t = e.target.closest("circle"); if (!t) return;
-  const rows = DUMPS, r = rows[+t.dataset.i];
-  document.getElementById("thov").innerHTML = "<b>" + r.dump + "</b> &nbsp; " + f1(r.trunc_pct) +
-    "% truncated (" + fi(r.truncated) + "/" + fi(r.n_tok) + ")" + (r.median_tok ? " &nbsp; median " + r.median_tok + " classifier tokens" : "") +
-    (r.rounded_in_pct ? " &nbsp; " + f1(r.rounded_in_pct) + "% rounded in" : "") +
-    (r.partitioned === "True" ? " &nbsp; (score-partitioned dump)" : "");
-});
-
-/* ---- the in-page rounding check ---- */
-function roundHalfEven(v){
-  const f = Math.floor(v), d = v - f;
-  if (d > 0.5) return f + 1;
-  if (d < 0.5) return f;
-  return f % 2 === 0 ? f : f + 1;
-}
-const roundHalfUp = v => Math.floor(v + 0.5);
-document.getElementById("runcheck").addEventListener("click", () => {
-  const clip = v => Math.min(5, Math.max(0, v));
-  let eg = 0, ug = 0, ed = 0, ud = 0, diff = [];
-  for (const r of GRID){
-    const he = roundHalfEven(clip(r.score)), hu = roundHalfUp(clip(r.score));
-    if (he === r.int_score){ eg++; ed += r.docs; }
-    if (hu === r.int_score){ ug++; ud += r.docs; }
-    else diff.push(r);
-  }
-  const pct = n => (n / TOT_D * 100).toFixed(4) + "%";
-  document.getElementById("checkout").innerHTML =
-    "half-to-even   " + eg + "/" + GRID.length + " grid points   " + fi(ed) + "/" + fi(TOT_D) +
-      " documents (" + pct(ed) + ")   <span class='t'>True</span>\n" +
-    "half-up        " + ug + "/" + GRID.length + " grid points   " + fi(ud) + "/" + fi(TOT_D) +
-      " documents (" + pct(ud) + ")   <span class='f'>False</span>\n\n" +
-    "half-up disagrees with the shipped int_score at:\n" +
-    diff.map(r => "   score " + r.score + "   shipped int_score " + r.int_score + "   half-up would say " +
-      roundHalfUp(clip(r.score)) + "   " + fi(r.docs) + " documents" +
-      (r.score === SHIPPED_CUT ? "   <span class='f'>&lt;-- the admission boundary</span>" : "")).join("\n") +
-    "\n\nRun against your own shard with the two lines above.";
-});
-
-/* ---- wiring ---- */
-function seg(id, key, after){
-  document.getElementById(id).addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    S[key] = b.dataset.v;
-    [...b.parentNode.children].forEach(c => c.classList.toggle("on", c === b));
-    after();
-  });
-}
-const drawAll = () => { renderNumbers(); renderDist(); };
-seg("rule", "rule", drawAll);
-seg("weight", "weight", drawAll);
-seg("scale", "scale", renderDist);
-seg("tser", "tser", renderTrend);
-seg("tover", "tover", renderTrend);
-
-const slider = document.getElementById("cut");
-slider.max = GRID.length - 1;
-slider.addEventListener("input", () => { S.idx = +slider.value; drawAll(); });
-document.querySelectorAll(".snap button").forEach(b => b.addEventListener("click", () => {
-  const v = +b.dataset.cut;
-  let i = GRID.findIndex(r => r.score === v);
-  if (i < 0) i = GRID.findIndex(r => r.score >= v);
-  S.idx = i; slider.value = i; drawAll();
-}));
-
-drawAll();
-renderTrend();
-addEventListener("resize", () => { renderDist(); renderTrend(); });
-
-(function(){
-  var html = document.documentElement;
-  var btn = document.getElementById('themeToggle');
-  var lbl = document.getElementById('themeLabel');
-  var ico = document.getElementById('themeIcon');
-  function apply(theme){
-    html.setAttribute('data-theme', theme);
-    try { localStorage.setItem('nmai-theme', theme); } catch(e){}
-    if(lbl && ico){
-      if(theme === 'dark'){ lbl.textContent = 'THEME: DARK'; ico.textContent = '◐'; }
-      else { lbl.textContent = 'THEME: LIGHT'; ico.textContent = '◑'; }
-    }
-  }
-  var curr = html.getAttribute('data-theme') || 'light';
-  apply(curr);
-  if(btn){
-    btn.addEventListener('click', function(){
-      var now = html.getAttribute('data-theme') || 'light';
-      apply(now === 'dark' ? 'light' : 'dark');
-    });
-  }
-})();
+function seg(id,key){$(id).addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st[key]=b.dataset.v;for(const x of $(id).querySelectorAll("button"))x.setAttribute("aria-pressed",String(x===b));render();});}
+seg("mode","mode");seg("crawls","p");
+const cut=$("cut");cut.max=String(G.length-1);cut.value=String(st.i);cut.addEventListener("input",()=>{st.i=Number(cut.value);render();});
+window.addEventListener("resize",()=>{clearTimeout(window.rzTimer);window.rzTimer=setTimeout(render,150);});
+function setTheme(t){document.documentElement.setAttribute("data-theme",t);}
+const mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;setTheme(mq&&mq.matches?"dark":"light");
+$("theme").addEventListener("click",()=>setTheme(document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark"));
+render();
 </script>
 </body>
 </html>

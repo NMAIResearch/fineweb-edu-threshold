@@ -1,4 +1,5 @@
 """Convert frozen single-sequence encoded lengths to content-only token counts."""
+# Written with assistance from Claude, a model of Anthropic, and GPT-6, a model of OpenAI.
 
 import numpy as np
 
