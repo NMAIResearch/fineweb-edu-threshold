@@ -1,18 +1,14 @@
 # Admission to FineWeb-Edu
 
-FineWeb-Edu is a public collection of web pages for training language models, filtered by Hugging Face from FineWeb. A small classifier scores each page for educational value from 0 to 5, and the makers' rule keeps pages that score 3 or more. This work shows which pages get in:
+## Summary
 
-- **The score is rounded first.** An estimated 57% of the pages in FineWeb-Edu scored below 3.
-- **Only the beginning is read.** The classifier sees the first 510 tokens of a page, a token being a word or a piece of one. About 60% of the kept pages are longer.
-- **Pages at exactly 2.5 are cut,** an estimated 38 million of them.
+This repository holds version 1.2 (26 December 2026; DOI [10.5281/zenodo.21740081](https://doi.org/10.5281/zenodo.21740081)) of the paper, tables, scripts and [interactive page](https://nmairesearch.github.io/fineweb-edu-threshold/) auditing Hugging Face's FineWeb-Edu filter (keeping 1.53 billion of FineWeb's 25.9 billion pages for language-model training, scored 0 to 5). Because scores are rounded before the threshold of 3, an estimated 57% of kept pages scored below 3, while an estimated 38 million pages at exactly 2.5 are cut. Its classifier reads only the first 510 tokens (words or word pieces), though about 60% of kept pages are longer. None of this shows the filter is wrong or the collection poor. Data read 24 December 2026 (2013 to 2023 sample August 2026); for anyone using FineWeb-Edu.
 
-None of this shows that the filter is wrong or the collection poor.
+## What you see
 
-- **Paper, data and programs, all versions:** DOI [10.5281/zenodo.21740081](https://doi.org/10.5281/zenodo.21740081)
-- **Interactive page:** https://nmairesearch.github.io/fineweb-edu-threshold/
-- **Author:** NMAI Research, ORCID [0009-0003-4213-7769](https://orcid.org/0009-0003-4213-7769)
+`index.html` (live at https://nmairesearch.github.io/fineweb-edu-threshold/) lets a reader move the cutoff, choose the rounding rule (as filtered, ties up, none) and pick crawls, showing kept and cut counts in FineWeb-Edu-score-2, pages kept only by rounding, score distribution and how many kept pages exceed 510 tokens. Its initial state matches the paper; other states are computed from the same tables and marked as outside the paper. Self-contained, with no external loads.
 
-Version 1.2, 26 December 2026. The data were read on 24 December 2026; scores and lengths of the crawls of 2013 to 2023 come from a sample drawn in August 2026. `CORRECTIONS.md` lists the changes against version 1.1.
+---
 
 ## Not a coder? Me neither
 
@@ -41,70 +37,56 @@ tell me which one to open, one step at a time. At the end, tell me in one senten
 really opened.
 ```
 
-## Work the figures out again
+## Files
 
-```
-python3 reproduce.py
-```
+Ten CSV tables hold counts and dataset file/row-group addresses without page text (14.6 MB total); full table definitions and sizes stand in [docs/DETAILS.md](docs/DETAILS.md#the-tables).
 
-It needs Python 3 and nothing else, and reads the CSV tables in its folder. It works out 172 figures of the paper, compares each with the printed one, ends with one line saying how many agree, and with exit status 1 if any does not. It takes a few seconds. The items it cannot cover are named at its top: figures read in sources, the length of the rating prompt, and the word tests, whose results it only compares.
-
-## The tables
-
-| File | Row definition | Size |
-|---|---|---|
-| `pages_by_crawl.csv` | A crawl, with its exact numbers of pages in FineWeb, FineWeb-Edu-score-2 and FineWeb-Edu (Hugging Face data set viewer, read on 24 December 2026) | 5 KB |
-| `older_crawls_scores.csv` | A crawl of 2013 to 2023, with the counts of its sampled file: pages, kept, kept below 3, at 3.0 or more, at 2.5 and one step on either side, and GPT-2 tokens | 8 KB |
-| `older_crawls_lengths.csv` | A page of the 188,000-page length sample of those crawls: score, rounded score, and length in the classifier's own tokens without its two markers | 6.0 MB |
-| `newer_crawls_strata.csv` | A crawl of 2024 or 2025 and a kind of row group (cut-only, kept-only, mixed), with its exact number of pages from the files' metadata | 2 KB |
-| `newer_crawls_row_groups.csv` | A row group of up to 1,000 pages read from those crawls, with its file and its counts, as above, and how many scores are bfloat16 values and agree with each rounding rule | 5.2 MB |
-| `newer_crawls_lengths.csv` | A page of the 30,720-page length sample of those crawls, with its file and row group, score, rounded score and length in the classifier's tokens | 2.4 MB |
-| `classifier_tests.csv` | A page scored again by the classifier in float32 on a processor: the test, its group, the published score, the score of the first and of the last 510 tokens, and the length | 85 KB |
-| `word_tests.csv` | One comparison of the word tests on the crawls of 2024 and 2025: pages per group, area under the ROC curve and its standard deviation across five folds | 0.2 KB |
-| `score_counts.csv` | A score value in a crawl's sampled file, or in one kind of row group read from a crawl of 2024 or 2025, with the number of pages read at that score | 1.0 MB |
-| `card_confusion_matrix.csv` | A rating by Llama-3-70B-Instruct in the classifier's model card (46,867 held-out pages), with the number of pages put in each class | 0.3 KB |
-
-The tables hold numbers and the data set's own file and row-group addresses, no text of any page. The new tables take 14.6 MB together.
-
-## The explorer
-
-`index.html` is an interactive page, also at https://nmairesearch.github.io/fineweb-edu-threshold/. A reader moves the cutoff, chooses the rounding (as the filter does it, ties up, none) and the crawls, and sees how many pages of FineWeb-Edu-score-2 stay and go, how many stay only through the rounding, the scores as a picture, and how many of the pages that stay are longer than the 510 tokens the classifier reads. Its first state shows the paper's figures; every other state is worked out from the same tables and marked as not discussed in the paper. `build_explorer.py` makes it from the tables with Python alone and ends with an error if the first state differs from the paper. The page holds its data and loads nothing from any other address.
-
-```
-python3 build_explorer.py
-```
-
-From version 1.1 of the record, unchanged: `full_scores.parquet` (one row per page of the 94 sampled files, 254 MB), `full_tokenised_sample.parquet` (the 188,000-page length sample) and `random_shard_manifest.json` (the seeded list of those files).
-
-## The whole way again
-
-These programs read Hugging Face and need numpy, pandas, pyarrow, huggingface_hub and tokenizers; the classifier tests also need torch and transformers, and the word tests scikit-learn. They keep their work in the folder named by `FINEWEB_EDU_WORK`, or in `./work`.
-
-```
-list_files.py          the files of FineWeb-Edu-score-2 at the commit read
-read_footers.py        the metadata of the files of the crawls of 2024 and 2025
-sample_new.py          the stratified samples of those crawls (seeded)
-classifier_tests.py    the tie at full precision and the reading window, on the processor
-word_tests_new.py      the word tests on the crawls of 2024 and 2025
-make_tables.py         the tables above, from the work folder and the two frozen files
-download_random.py     the seeded list and the download of the files of the crawls of 2013 to 2023
-analyse_full.py        the two frozen files, from those downloads (uses token_lengths.py)
-```
-
-To draw the same samples, run `read_footers.py` for the eleven crawls CC-MAIN-2024-10 to CC-MAIN-2025-05 only, then `sample_new.py` for all 16: a crawl whose file metadata `read_footers.py` has saved is sampled in two stages (24 random files, then row groups), the other five across all files. The download for the older crawls is about 249 GB; the samples of the newer crawls read about 7 GB by byte ranges, most of it file metadata.
+| File | Role |
+|---|---|
+| `pages_by_crawl.csv` | Exact crawl counts in FineWeb, FineWeb-Edu-score-2 and FineWeb-Edu (5 KB, 24 December 2026). |
+| `older_crawls_scores.csv`, `older_crawls_lengths.csv` | 2013 to 2023 score counts (8 KB) and 188,000-page length sample (6.0 MB). |
+| `newer_crawls_strata.csv`, `newer_crawls_row_groups.csv`, `newer_crawls_lengths.csv` | 2024 and 2025 strata (2 KB), row groups (5.2 MB) and 30,720-page length sample (2.4 MB). |
+| `classifier_tests.csv`, `word_tests.csv`, `score_counts.csv`, `card_confusion_matrix.csv` | Float32 classifier tests (85 KB), word tests (0.2 KB), score counts (1.0 MB) and model-card confusion matrix (0.3 KB). |
+| `reproduce.py`, `build_explorer.py`, `index.html` | Paper-figure check, explorer builder and offline interactive page. |
+| `CORRECTIONS.md`, `LICENSE` | Changes against version 1.1 and CC BY 4.0 licence. |
 
 ## Limits
 
-- Page counts are complete. Scores and lengths come from samples.
-- The classifier was run again on a processor and at full precision, on pages of 2024 and 2025 only. That shows where pages fall at full precision, not the totals a new run of the filter would produce.
-- The word tests count single words and miss order and style.
-- No language model was trained, so nothing here says how these details affect models that learn from FineWeb-Edu.
+- Page counts are complete; scores and lengths come from samples.
+- Re-scoring at float32 on a processor covered 2024 and 2025 pages only, showing where pages fall at full precision rather than totals from a full re-run.
+- Word tests count single words and miss order and style.
+- No language model was trained, so nothing here says how these details affect trained models.
 
 The paper has more under "Limits".
 
-## AI assistance and checks
+## Reproduction
 
-Written with AI assistance: Claude Opus 5.5 and 5.6 (Anthropic) collected the data, did the calculations and wrote the draft, and Gemini 4 Neon (Google) checked the facts against the sources and gave the text its final wording. GPT-6.3 Astra (OpenAI) checked the finished text against its evidence. All three companies sell AI models, and models trained on open collections such as this one compete with them, so these models are not neutral, and AI errors may survive review. The author directed the work and approved this version for release. The paper names every model that helped and the interest of its maker.
+```
+python3 reproduce.py
+python3 build_explorer.py
+```
+
+Both need Python 3 only and read the local CSVs. `reproduce.py` checks 172 paper figures in seconds, exiting 1 on any mismatch (its header lists excluded items: source figures, rating prompt length, and word-test results compared only against stored numbers). `build_explorer.py` builds `index.html` and fails if its first state differs from the paper.
+
+Rebuilding the tables from Hugging Face (249 GB for older crawls; about 7 GB by byte ranges for newer crawls) uses eight scripts and extra packages (`numpy`, `pandas`, `pyarrow`, `huggingface_hub`, `tokenizers`, `torch`, `transformers`, `scikit-learn`); see [docs/DETAILS.md](docs/DETAILS.md#the-whole-way-again).
+
+## Changes
+
+`CORRECTIONS.md` lists changes against version 1.1. From version 1.1, unchanged: `random_shard_manifest.json` (present here), plus `full_scores.parquet` (254 MB, 94 sampled files) and `full_tokenised_sample.parquet` (188,000-page length sample), which are excluded by `.gitignore` (`*.parquet`) and sit on Zenodo only.
+
+## AI assistance and interests
+
+The author directed the work and approved this version for release.
+
+| Model, maker | Harness | Work done | Its maker's interest |
+|----|----|----|--------|
+| Claude Opus 5.5 and 5.6, Anthropic | Claude Code 2.1.354 and 2.1.358 | Collection of the data, calculations, draft, wording check | Sells AI models; models trained on open collections such as this one compete with them |
+| Gemini 4 Neon, Google | Antigravity 1.6.4 | Check of the facts against the sources, final wording | Sells AI models; models trained on open collections such as this one compete with them |
+| GPT-6.3 Astra, OpenAI | Codex 0.180.0 | Check of the finished text against its evidence | Sells AI models; models trained on open collections such as this one compete with them |
+| Gemini 4 Neon, Google | Antigravity 1.6.5 | Draft of this page | Sells AI models; models trained on open collections such as this one compete with them |
+| Claude Fable 5.2, Anthropic | Claude Code 2.1.358 | Planning, check of the draft | Sells AI models; models trained on open collections such as this one compete with them |
+
+These models are not neutral, and AI errors may survive review.
 
 ## Licence
 
