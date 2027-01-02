@@ -74,17 +74,17 @@ Rebuilding the tables from Hugging Face (249 GB for older crawls; about 7 GB by 
 
 `CORRECTIONS.md` lists changes against version 1.1. From version 1.1, unchanged: `random_shard_manifest.json` (present here), plus `full_scores.parquet` (254 MB, 94 sampled files) and `full_tokenised_sample.parquet` (188,000-page length sample), which are excluded by `.gitignore` (`*.parquet`) and sit on Zenodo only.
 
-## AI assistance and interests
+## AI assistance
 
 The author directed the work and approved this version for release.
 
-| Model, maker | Harness | Work done | Its maker's interest |
-|----|----|----|--------|
-| Claude Opus 5.5 and 5.6, Anthropic | Claude Code 2.1.354 and 2.1.358 | Collection of the data, calculations, draft, wording check | Sells AI models; models trained on open collections such as this one compete with them |
-| Gemini 4 Neon, Google | Antigravity 1.6.4 | Check of the facts against the sources, final wording | Sells AI models; models trained on open collections such as this one compete with them |
-| GPT-6.3 Astra, OpenAI | Codex 0.180.0 | Check of the finished text against its evidence | Sells AI models; models trained on open collections such as this one compete with them |
-| Gemini 4 Neon, Google | Antigravity 1.6.5 | Draft of this page | Sells AI models; models trained on open collections such as this one compete with them |
-| Claude Fable 5.2, Anthropic | Claude Code 2.1.358 | Planning, check of the draft | Sells AI models; models trained on open collections such as this one compete with them |
+| Model, maker | Harness | Work done |
+|----|----|----|
+| Claude Opus 5.5 and 5.6, Anthropic | Claude Code 2.1.354 and 2.1.358 | Collection of the data, calculations, draft, wording check |
+| Gemini 4 Neon, Google | Antigravity 1.6.4 | Check of the facts against the sources, final wording |
+| GPT-6.3 Astra, OpenAI | Codex 0.180.0 | Check of the finished text against its evidence |
+| Gemini 4 Neon, Google | Antigravity 1.6.5 | Draft of this page |
+| Claude Fable 5.2, Anthropic | Claude Code 2.1.358 | Planning, check of the draft |
 
 These models are not neutral, and AI errors may survive review.
 
